@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>流亡黯道2 繁中助手</title>
+<style>
+  @font-face { font-family: "Fontin SC"; src: url(fonts/fontin-smallcaps.ttf); }
+  @font-face { font-family: "Fontin"; src: url(fonts/fontin-bold.ttf); font-weight: 700; }
+  @font-face { font-family: "Fontin"; src: url(fonts/fontin-italic.ttf); font-style: italic; }
+  @font-face { font-family: "PoeTitle"; src: url(fonts/hkyt.ttf); }
+  @font-face { font-family: "PoeMincho"; src: url(fonts/fzfwzhuziaoldmincho-d.ttf); }
+  :root {
+    color-scheme: dark;
+    --gold:#e3c07a; --text:#d8cfc0; --dim:#8a7f70; --normal:#c8c8c8; --magic:#8888ff; --rare:#ffff77; --unique:#af6025; --gem:#1ba29b; --currency:#aa9e82; --foil:#82ad6a;
+    --ok:#8fd16f; --bad:#e0603c;
+    --zh: "PoeMincho", "Songti TC", serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; }
+  body { color: var(--text); font: 14px/1.55 "Fontin SC", var(--zh); background:#000; user-select:none; }
+
+  /* ── 轮播背景（游戏加载画面）── */
+  #bg { position:fixed; inset:0; z-index:0; }
+  #bg div { position:absolute; inset:-4%; background-size:cover; background-position:center; opacity:0; transition: opacity 2.4s ease; animation: kb 26s ease-in-out infinite alternate; }
+  #bg div.on { opacity:1; }
+  @keyframes kb { from { transform: scale(1) translate(0,0); } to { transform: scale(1.12) translate(-2%, 1.5%); } }
+  #vignette { position:fixed; inset:0; z-index:1; pointer-events:none;
+    background: radial-gradient(ellipse 75% 65% at 50% 42%, rgba(0,0,0,.15), rgba(0,0,0,.78) 72%, #000 100%),
+                linear-gradient(rgba(0,0,0,.1), rgba(0,0,0,.55)); }
+  #fx { position:fixed; inset:0; width:100%; height:100%; z-index:2; pointer-events:none; }
+  #app { position:relative; z-index:3; height:100%; overflow:auto; padding: 14px 24px 14px; display:flex; flex-direction:column; align-items:center; }
+  #app > * { width:100%; flex:none; }
+  #app > .logo { width: 240px; }
+
+  /* ── Logo ── */
+  .logo { display:block; width: 250px; margin: 0 auto -16px; filter: drop-shadow(0 0 22px rgba(255,40,10,.45)); animation: glow 4s ease-in-out infinite; }
+  @keyframes glow { 50% { filter: drop-shadow(0 0 38px rgba(255,70,20,.8)) brightness(1.08); } }
+  .tagline { text-align:center; font-family:"Fontin SC"; letter-spacing: 4px; color: var(--gold); font-size: 12.5px; text-shadow: 0 0 8px #000, 0 0 2px #000; margin-bottom: 10px; }
+  .tagline b { font-family: var(--zh); font-weight: normal; letter-spacing: 6px; }
+
+  /* ── 一体化面板（物品说明框样式）── */
+  .panel { width: 100%; max-width: 500px; margin: 0 auto 10px; background: rgba(4,3,2,.86); border: 1px solid #4a3b26;
+    box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba(255,210,140,.06), inset 0 0 40px rgba(0,0,0,.8), 0 14px 40px rgba(0,0,0,.8); }
+  .hdr { display:flex; height: 44px; }
+  .hdr i { flex:none; width: calc(44px * 104 / 119); background-size: 100% 100%; }
+  .hdr span { flex:1; min-width:0; background-size: auto 100%; background-repeat: repeat-x; background-position: center; display:flex; align-items:center; justify-content:center; font-family: "PoeTitle", var(--zh); font-size: 19px; letter-spacing: 4px; text-shadow: 0 0 6px #000; white-space:nowrap; }
+  .hdr.unique span { color: var(--unique); } .hdr.rare span { color: var(--rare); } .hdr.gem span { color: var(--gem); } .hdr.currency span { color: var(--currency); } .hdr.magic span { color: var(--magic); }
+  .hdr.unique i.l { background-image:url(img/ui/itemsheaderuniqueleft.png); } .hdr.unique span { background-image:url(img/ui/itemsheaderuniquemiddle.png); } .hdr.unique i.r { background-image:url(img/ui/itemsheaderuniqueright.png); }
+  .hdr.rare i.l { background-image:url(img/ui/itemsheaderrareleft.png); } .hdr.rare span { background-image:url(img/ui/itemsheaderraremiddle.png); } .hdr.rare i.r { background-image:url(img/ui/itemsheaderrareright.png); }
+  .hdr.currency i.l { background-image:url(img/ui/itemsheadercurrencyleft.png); } .hdr.currency span { background-image:url(img/ui/itemsheadercurrencymiddle.png); } .hdr.currency i.r { background-image:url(img/ui/itemsheadercurrencyright.png); }
+  .hdr.magic i.l { background-image:url(img/ui/itemsheadermagicleft.png); } .hdr.magic span { background-image:url(img/ui/itemsheadermagicmiddle.png); } .hdr.magic i.r { background-image:url(img/ui/itemsheadermagicright.png); }
+  .sec { padding: 12px 22px; text-align:center; }
+  .sep { height: 6px; margin: 0 auto; width: 88%; background: url(img/ui/itemsseparatorunique.png) center / 100% 100% no-repeat; opacity: .9; }
+  .lbl { font-family: "PoeTitle", var(--zh); color:#7f7f7f; font-size: 13px; letter-spacing: 3px; margin-bottom: 4px; }
+  .path { font: 12px ui-monospace, Menlo, monospace; color: var(--normal); word-break: break-all; min-height: 18px; }
+  .flavour { color: var(--unique); font-family: "Fontin", var(--zh); font-style: italic; font-size: 13px; margin-top: 6px; }
+  .state { font-family: "PoeTitle", var(--zh); font-size: 26px; letter-spacing: 8px; line-height: 1; }
+  .state.zh { color:#fff4d8; text-shadow: 0 0 10px #ff9a3c, 0 0 26px #ff5a1c; }
+  .state.en { color: var(--normal); text-shadow: 0 0 10px #6a7aff; }
+  .state.unk { color: var(--bad); }
+  .running { color: var(--bad); font-size: 12px; min-height: 0; }
+  .stateRow { display:flex; align-items:center; justify-content:center; gap: 14px; }
+  .bigorb { width: 56px; height: 56px; filter: drop-shadow(0 0 12px rgba(255,170,60,.7)); animation: bob 3s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-5px) rotate(4deg); } }
+
+  /* ── 游戏原版按钮（两端按原图比例，不变形）── */
+  .btn { --h: 50px; position:relative; display:flex; height: var(--h); border:0; padding:0; background:none; cursor:pointer; font: inherit; color: #f1e2c2; width:100%; filter: drop-shadow(0 3px 6px rgba(0,0,0,.7)); }
+  .btn i { flex:none; width: calc(var(--h) * 51 / 78); background-size: 100% 100%; }
+  .btn span { flex:1; min-width:0; background-size: auto 100%; background-repeat: repeat-x; background-position: center; display:flex; align-items:center; justify-content:center; gap: 8px; font-family: "PoeTitle", var(--zh); font-size: 18px; letter-spacing: 3px; text-shadow: 0 0 6px #000, 0 0 2px #000; white-space:nowrap; }
+  .btn img { width: 32px; height: 32px; filter: drop-shadow(0 0 6px rgba(255,200,120,.6)); transition: transform .25s; }
+  .btn:hover:not(:disabled) img { transform: scale(1.18) rotate(-8deg); }
+  .btn:hover:not(:disabled) { filter: drop-shadow(0 0 14px rgba(255,170,70,.55)); }
+  .btn:disabled { filter: grayscale(.8) brightness(.55); cursor: default; }
+  .btn.orange i.l { background-image:url(img/ui/buttonorangenormalleft.png); } .btn.orange span { background-image:url(img/ui/buttonorangenormalmiddle.png); } .btn.orange i.r { background-image:url(img/ui/buttonorangenormalright.png); }
+  .btn.orange:hover:not(:disabled) i.l { background-image:url(img/ui/buttonorangehoverleft.png); } .btn.orange:hover:not(:disabled) span { background-image:url(img/ui/buttonorangehovermiddle.png); } .btn.orange:hover:not(:disabled) i.r { background-image:url(img/ui/buttonorangehoverright.png); }
+  .btn.orange:active:not(:disabled) i.l { background-image:url(img/ui/buttonorangepressedleft.png); } .btn.orange:active:not(:disabled) span { background-image:url(img/ui/buttonorangepressedmiddle.png); } .btn.orange:active:not(:disabled) i.r { background-image:url(img/ui/buttonorangepressedright.png); }
+  .btn.red i.l { background-image:url(img/ui/buttonrednormalleft.png); } .btn.red span { background-image:url(img/ui/buttonrednormalmiddle.png); } .btn.red i.r { background-image:url(img/ui/buttonrednormalright.png); }
+  .btn.red:hover:not(:disabled) i.l { background-image:url(img/ui/buttonredhoverleft.png); } .btn.red:hover:not(:disabled) span { background-image:url(img/ui/buttonredhovermiddle.png); } .btn.red:hover:not(:disabled) i.r { background-image:url(img/ui/buttonredhoverright.png); }
+  .btn.red:active:not(:disabled) i.l { background-image:url(img/ui/buttonredpressedleft.png); } .btn.red:active:not(:disabled) span { background-image:url(img/ui/buttonredpressedmiddle.png); } .btn.red:active:not(:disabled) i.r { background-image:url(img/ui/buttonredpressedright.png); }
+  .btn.generic i.l { background-image:url(img/ui/buttongenericnormalleft.png); } .btn.generic span { background-image:url(img/ui/buttongenericnormalmiddle.png); } .btn.generic i.r { background-image:url(img/ui/buttongenericnormalright.png); }
+  .btn.generic:hover:not(:disabled) i.l { background-image:url(img/ui/buttongenerichoverleft.png); } .btn.generic:hover:not(:disabled) span { background-image:url(img/ui/buttongenerichovermiddle.png); } .btn.generic:hover:not(:disabled) i.r { background-image:url(img/ui/buttongenerichoverright.png); }
+  .btn.generic:active:not(:disabled) i.l { background-image:url(img/ui/buttongenericpressedleft.png); } .btn.generic:active:not(:disabled) span { background-image:url(img/ui/buttongenericpressedmiddle.png); } .btn.generic:active:not(:disabled) i.r { background-image:url(img/ui/buttongenericpressedright.png); }
+  .btn.green i.l { background-image:url(img/ui/buttongreennormalleft.png); } .btn.green span { background-image:url(img/ui/buttongreennormalmiddle.png); } .btn.green i.r { background-image:url(img/ui/buttongreennormalright.png); }
+  .btn.green:hover:not(:disabled) i.l { background-image:url(img/ui/buttongreenhoverleft.png); } .btn.green:hover:not(:disabled) span { background-image:url(img/ui/buttongreenhovermiddle.png); } .btn.green:hover:not(:disabled) i.r { background-image:url(img/ui/buttongreenhoverright.png); }
+  .btn.green:active:not(:disabled) i.l { background-image:url(img/ui/buttongreenpressedleft.png); } .btn.green:active:not(:disabled) span { background-image:url(img/ui/buttongreenpressedmiddle.png); } .btn.green:active:not(:disabled) i.r { background-image:url(img/ui/buttongreenpressedright.png); }
+  .btn.big { --h: 62px; } .btn.big span { font-size: 23px; letter-spacing: 9px; color: #fff3dc; text-shadow: 0 0 10px #ff4a1a, 0 0 3px #000; }
+  .btn.big img { width: 42px; height: 42px; }
+  .btn.sm { --h: 32px; width: 150px; } .btn.sm span { font-size: 13px; letter-spacing: 2px; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grid .full { grid-column: 1/-1; }
+  .row { display:flex; justify-content:center; gap: 10px; margin-top: 8px; }
+
+  /* ── 右上角工具按钮 ── */
+  #tools { position:fixed; top: 10px; right: 12px; z-index: 6; display:flex; gap: 6px; }
+  #tools button { width: 30px; height: 30px; border-radius: 50%; border: 1px solid #6a5434; background: radial-gradient(#2a1f12, #0a0704); color: var(--gold); font: 15px/1 var(--zh); cursor:pointer; box-shadow: 0 0 0 1px #000, 0 2px 6px rgba(0,0,0,.8); display:flex; align-items:center; justify-content:center; padding:0; }
+  #tools button:hover { border-color: var(--gold); box-shadow: 0 0 10px rgba(227,192,122,.5); }
+  #tools button.off { color: #5a5248; text-decoration: line-through; }
+  #tools svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ── 说明弹窗 ── */
+  #help { position:fixed; inset:0; z-index: 20; background: rgba(0,0,0,.7); display:none; align-items:center; justify-content:center; padding: 20px; }
+  #help.on { display:flex; }
+  #help .panel { margin: 0; max-height: 100%; display:flex; flex-direction:column; }
+  #help .txt { overflow:auto; padding: 12px 24px 6px; text-align:left; font-size: 13px; line-height: 1.7; color: var(--text); user-select:text; }
+  #help h3 { margin: 10px 0 2px; font: 15px "PoeTitle", var(--zh); color: var(--gold); letter-spacing: 2px; text-align:center; }
+  #help p, #help li { margin: 4px 0; } #help ul { margin: 4px 0; padding-left: 20px; }
+  #help .warn { color: #e8a080; }
+  #help code { font: 12px ui-monospace, Menlo, monospace; color: #fff; }
+  #help .row { padding: 8px 0 14px; margin: 0; }
+  #log { font: 12px ui-monospace, Menlo, monospace; white-space: pre-wrap; text-align:center; min-height: 40px; max-height: 96px; overflow:auto; color: var(--dim); }
+  #log .ok { color: var(--ok); } #log .bad { color: var(--bad); }
+  .spin { display:inline-block; width:12px; height:12px; border:2px solid var(--gem); border-right-color: transparent; border-radius:50%; animation: r .8s linear infinite; margin-right:8px; }
+  @keyframes r { to { transform: rotate(360deg); } }
+  .bar { height: 6px; margin: 4px 0 8px; background: #0b1514; border: 1px solid #1d3b38; overflow:hidden; display:none; }
+  .bar.on { display:block; }
+  .bar div { height:100%; width:40%; background: linear-gradient(90deg, transparent, #1ba29b, #b8fff6, #1ba29b, transparent); animation: slide 1.4s linear infinite; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+
+  /* ── 通货陈列 ── */
+  .stash { display:flex; flex-wrap:wrap; justify-content:center; gap: 1px; margin: 2px 0 0; }
+  .stash img { width: 28px; height: 28px; animation: bob 3s ease-in-out infinite; filter: drop-shadow(0 0 5px rgba(0,0,0,.9)); cursor: help; transition: filter .2s; }
+  .stash img:hover { filter: drop-shadow(0 0 10px #ffd27a) brightness(1.3); }
+  .foot { text-align:center; color: #8d8270; font-size: 11px; text-shadow: 0 0 4px #000; }
+
+  /* ── 掉落特效 ── */
+  .drop { position:fixed; z-index:9; pointer-events:none; text-align:center; animation: fall 1s cubic-bezier(.2,.9,.3,1.2) both; }
+  .drop img { width: 46px; display:block; margin: 0 auto; filter: drop-shadow(0 0 12px #ffcf70); }
+  .drop b { display:inline-block; margin-top: 2px; padding: 1px 8px; font: 13px "PoeTitle", var(--zh); color:#fff; background: rgba(150,20,0,.9); border: 2px solid #ffd27a; box-shadow: 0 0 14px #ff8a2a; white-space:nowrap; }
+  .beam { position:fixed; z-index:8; width: 14px; margin-left: -7px; bottom: 0; pointer-events:none; background: linear-gradient(transparent, rgba(255,200,90,.85) 70%, #fff); filter: blur(3px); animation: beam 3.5s ease-out both; }
+  @keyframes fall { from { transform: translateY(-160px) scale(.4) rotate(-30deg); opacity:0; } to { transform: none; opacity:1; } }
+  @keyframes beam { from { opacity:0; transform: scaleY(0); transform-origin: bottom; } 15% { opacity:1; transform: scaleY(1); } to { opacity:0; } }
+  .tip { position:fixed; z-index:10; pointer-events:none; padding: 3px 10px; background: rgba(0,0,0,.92); border: 1px solid #5c4a32; color: var(--currency); font: 13px "PoeTitle", var(--zh); display:none; }
+</style>
+</head>
+<body>
+<div id="bg"></div><div id="vignette"></div><canvas id="fx"></canvas>
+<div id="tools">
+  <button id="bMusic" title="背景音樂"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button>
+  <button id="bSfx" title="按鍵音效"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
+  <button id="bHelp" title="說明">?</button>
+</div>
+<div id="app">
+  <img class="logo" src="img/logo.png" alt="">
+  <div class="tagline"><b>繁中助手</b> · MAC · 1:1 PC 繁體</div>
+
+  <div class="panel">
+    <div class="hdr unique" id="stateHdr"><i class="l"></i><span>流亡黯道2 · 繁中助手</span><i class="r"></i></div>
+
+    <div class="sec">
+      <div class="lbl">遊戲目錄</div>
+      <div class="path" id="path">識別中……</div>
+      <div class="row">
+        <button class="btn sm generic" id="choose"><i class="l"></i><span>手動選擇</span><i class="r"></i></button>
+        <button class="btn sm generic" id="open"><i class="l"></i><span>打開資料夾</span><i class="r"></i></button>
+      </div>
+    </div>
+    <div class="sep" id="sep1"></div>
+
+    <div class="sec">
+      <div class="lbl">當前語言</div>
+      <div class="stateRow"><img class="bigorb" id="orb" src="img/orb/divine.png" alt=""><div class="state" id="state">…</div></div>
+      <div class="running" id="running"></div>
+      <div class="flavour">「瓦爾克拉斯的流亡者啊，以你熟悉的文字，踏上這條黯道。」</div>
+      <div class="row"><button class="btn sm generic" id="refresh"><i class="l"></i><span>重新檢查</span><i class="r"></i></button></div>
+    </div>
+    <div class="sep" id="sep2"></div>
+
+    <div class="sec">
+      <div class="grid">
+        <button class="btn orange" id="zh"><i class="l"></i><span><img src="img/orb/exalted.png" alt="">一鍵漢化</span><i class="r"></i></button>
+        <button class="btn generic" id="en"><i class="l"></i><span><img src="img/orb/chaos.png" alt="">還原英文</span><i class="r"></i></button>
+        <button class="btn red big full" id="launch"><i class="l"></i><span><img src="img/orb/portal.png" alt=""><em id="launchText" style="font-style:normal">進入遊戲</em></span><i class="r"></i></button>
+      </div>
+      <div class="row" id="v1row" style="display:none"><button class="btn sm green" id="v1" style="width:230px"><i class="l"></i><span>切回上一版繁中（備用）</span><i class="r"></i></button></div>
+    </div>
+    <div class="sep" id="sep3"></div>
+
+    <div class="sec">
+      <div class="lbl" id="task">日誌</div>
+      <div class="bar" id="bar"><div></div></div>
+      <div id="log">就緒。</div>
+    </div>
+    <div class="sep" id="sep4"></div>
+
+    <div class="sec" style="padding-top:8px;padding-bottom:10px">
+      <div class="stash" id="stash"></div>
+      <div class="foot">官方啟動器會還原漢化，請用本軟體「進入遊戲」；遊戲更新後再點一次「一鍵漢化」。</div>
+    </div>
+  </div>
+</div>
+
+<div id="help">
+  <div class="panel">
+    <div class="hdr currency"><i class="l"></i><span>說明 · 原理 · 免責</span><i class="r"></i></div>
+    <div class="txt">
+      <h3>這個軟體做什麼</h3>
+      <p>把 Mac 版《流亡黯道2》（GGG 官方獨立版）的介面與內容文字換成 PC 繁體中文版的 1:1 譯文，並提供一鍵還原英文、一鍵啟動遊戲。</p>
+      <h3>原理</h3>
+      <ul>
+        <li>遊戲所有文字都存在 <code>Content.ggpk</code> 資源包裡。Mac 版與 PC 版是同一套資料，只是 Mac 版沒有開放繁中選項。</li>
+        <li>「一鍵漢化」會先把英文原版 <code>ggpk</code> 以 APFS 克隆另存為 <code>Content.ggpk.official</code>（幾乎不佔空間），再在一份測試副本上把文字表換成繁中、修正字型與標點，核對全部通過後才替換正式檔案；任何一步失敗都不會動到原檔。</li>
+        <li>官方啟動器在更新時會把 <code>ggpk</code> 還原成英文，所以繁中狀態下請用本軟體「進入遊戲」（會略過啟動器的更新檢查）。</li>
+        <li>「還原英文」直接用 <code>.official</code> 副本覆蓋回去。遊戲更新後：先還原英文 → 用官方啟動器更新 → 再點一次「一鍵漢化」。</li>
+        <li>本軟體不聯網、不收集任何資料，不修改遊戲程式本身，只改動本機的資源包。</li>
+      </ul>
+      <h3>免責聲明</h3>
+      <p class="warn">本軟體為玩家個人製作的非官方工具，與 Grinding Gear Games（GGG）及其代理商無任何關聯，也未經其認可。</p>
+      <ul class="warn">
+        <li>修改遊戲檔案可能違反遊戲服務條款，使用者須自行判斷並承擔一切風險，包括但不限於帳號處分、遊戲異常、資料損失。</li>
+        <li>本軟體按「現狀」提供，不作任何明示或暗示的保證；作者不對因使用或無法使用本軟體所造成的任何直接或間接損失負責。</li>
+        <li>介面中的美術、字型、音效與譯文均取自使用者本機已安裝的遊戲檔案，版權歸 GGG 及原權利人所有，僅供個人使用，請勿散布或商用。</li>
+        <li>使用本軟體即表示你已閱讀並同意以上條款；如不同意，請點「還原英文」並刪除本軟體。</li>
+      </ul>
+    </div>
+    <div class="row"><button class="btn sm orange" id="helpClose"><i class="l"></i><span>我知道了</span><i class="r"></i></button></div>
+  </div>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const DEMO = !window.mygo; window.__still = true;
+
+/* 音效与背景音乐（取自本机游戏文件）*/
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v === "1"; } catch { return d; } },
+                set(k, v) { try { localStorage.setItem(k, v ? "1" : "0"); } catch {} } };
+let sfxOn = store.get("sfx", true), musicOn = store.get("music", true);
+const MUSIC_VOL = 0.35;
+const music = new Audio("snd/music.m4a"); music.loop = true; music.volume = MUSIC_VOL;
+const SND = {}; ["click", "hover", "accept", "complete", "fail", "drop", "travel"].forEach((n) => { SND[n] = new Audio(`snd/${n}.m4a`); SND[n].preload = "auto"; });
+const VOL = { click: .6, hover: .18, accept: .6, complete: .7, fail: .6, drop: .45, travel: .6 };
+let lastSfx = {};
+function sfx(n) {
+  if (!sfxOn || !SND[n]) return;
+  const now = performance.now(); if (now - (lastSfx[n] || 0) < 60) return; lastSfx[n] = now;
+  const a = SND[n].cloneNode(); a.volume = VOL[n]; a.play().catch(() => {});
+}
+function syncMusic() { if (musicOn) music.play().catch(() => {}); else music.pause(); }
+// 游戏启动后：音乐和音效开关都切到关闭并记住，之后不自动恢复，需手动打开
+function muteForGame() {
+  if (!musicOn && !sfxOn) return;
+  musicOn = sfxOn = false; store.set("music", false); store.set("sfx", false); paintToggles(); syncMusic();
+}
+function paintToggles() { $("bMusic").classList.toggle("off", !musicOn); $("bSfx").classList.toggle("off", !sfxOn); }
+$("bMusic").onclick = () => { musicOn = !musicOn; store.set("music", musicOn); paintToggles(); syncMusic(); };
+$("bSfx").onclick = () => { sfxOn = !sfxOn; store.set("sfx", sfxOn); paintToggles(); sfx("click"); };
+paintToggles(); syncMusic();
+addEventListener("pointerdown", function first() { removeEventListener("pointerdown", first); if (musicOn && music.paused) syncMusic(); });
+document.addEventListener("mouseover", (e) => { const b = e.target.closest && e.target.closest("button"); if (b && !b.disabled && !b.contains(e.relatedTarget)) sfx("hover"); });
+document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button"); if (b && !b.disabled) sfx("click"); }, true);
+
+/* 说明 */
+$("bHelp").onclick = () => $("help").classList.add("on");
+$("helpClose").onclick = () => $("help").classList.remove("on");
+$("help").onclick = (e) => { if (e.target.id === "help") $("help").classList.remove("on"); };
+try { if (!localStorage.getItem("seenHelp")) { $("help").classList.add("on"); localStorage.setItem("seenHelp", "1"); } } catch {}
+
+/* 背景轮播 */
+const BGS = ["atziriloadingscreen", "act2dreadnaught", "townfire", "act3sacrifice", "divinity", "act4sailing", "chaostempletrial", "fallenstar"];
+BGS.forEach((n, i) => { const d = document.createElement("div"); d.style.backgroundImage = `url(img/bg/${n}.jpg)`; d.style.animationDelay = (-i * 5) + "s"; if (!i) d.className = "on"; $("bg").appendChild(d); });
+let bgi = 0; setInterval(() => { const ds = $("bg").children; ds[bgi].className = ""; bgi = (bgi + 1) % ds.length; ds[bgi].className = "on"; }, 8000);
+
+/* 通货陈列 */
+const ORBS = [["exalted","崇高石"],["divine","神聖石"],["chaos","混沌石"],["mirror","卡蘭德的魔鏡"],["regal","富豪石"],["alch","點金石"],["vaal","瓦爾寶珠"],["annul","無效石"],["fracturing","破裂石"],["transmute","蛻變石"],["augment","增幅石"],["chance","機會石"],["gcp","寶石匠的稜鏡"],["wisdom","知識卷軸"],["portal","傳送卷軸"]];
+ORBS.forEach(([f, n], i) => {
+  const im = new Image(); im.src = `img/orb/${f}.png`; im.style.animationDelay = (i * -0.37) + "s";
+  im.onmouseenter = (e) => { const t = $("tip"); t.textContent = n; t.style.display = "block"; };
+  im.onmousemove = (e) => { const t = $("tip"); t.style.left = e.clientX + 12 + "px"; t.style.top = e.clientY - 28 + "px"; };
+  im.onmouseleave = () => $("tip").style.display = "none";
+  im.onclick = (e) => drop(e.clientX, e.clientY - 40, f, n);
+  $("stash").appendChild(im);
+});
+
+/* 火星粒子 */
+const cv = $("fx"), cx = cv.getContext("2d"); let P = [];
+function resize() { cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; }
+resize(); addEventListener("resize", resize);
+function spawn() { return { x: Math.random() * cv.width, y: cv.height + 10, vx: (Math.random() - .5) * .6, vy: -(0.6 + Math.random() * 1.6), r: (0.6 + Math.random() * 2) * devicePixelRatio, life: 1, h: 18 + Math.random() * 25 }; }
+(function tick() {
+  if (P.length < 70) P.push(spawn());
+  cx.clearRect(0, 0, cv.width, cv.height); cx.globalCompositeOperation = "lighter";
+  for (const p of P) {
+    p.x += p.vx + Math.sin(p.y / 60) * .4; p.y += p.vy * devicePixelRatio; p.life -= 0.0035;
+    const g = cx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 4);
+    g.addColorStop(0, `hsla(${p.h},100%,70%,${p.life})`); g.addColorStop(1, "hsla(20,100%,50%,0)");
+    cx.fillStyle = g; cx.beginPath(); cx.arc(p.x, p.y, p.r * 4, 0, 7); cx.fill();
+  }
+  P = P.filter((p) => p.life > 0 && p.y > -20);
+  requestAnimationFrame(tick);
+})();
+
+/* 掉落特效 */
+function drop(x, y, f, name) {
+  const b = document.createElement("div"); b.className = "beam"; b.style.left = x + "px"; b.style.height = (innerHeight - y) + "px"; document.body.appendChild(b);
+  const d = document.createElement("div"); d.className = "drop"; d.style.left = (x - 60) + "px"; d.style.top = y + "px"; d.style.width = "120px";
+  d.innerHTML = `<img src="img/orb/${f}.png"><b>${name}</b>`; document.body.appendChild(d);
+  sfx("drop");
+  setTimeout(() => { b.remove(); d.style.transition = "opacity .8s"; d.style.opacity = 0; setTimeout(() => d.remove(), 900); }, 3200);
+}
+function celebrate() {
+  const picks = [["divine","神聖石"],["exalted","崇高石"],["mirror","卡蘭德的魔鏡"],["chaos","混沌石"],["exalted","崇高石"]];
+  picks.forEach(([f, n], i) => setTimeout(() => drop(70 + Math.random() * (innerWidth - 140), 120 + Math.random() * (innerHeight - 320), f, n), i * 260));
+}
+
+/* 状态渲染 */
+let info = {}, polling = false;
+function setLog(lines) {
+  $("log").innerHTML = "";
+  for (const l of lines) { const d = document.createElement("div"); d.textContent = l; if (l.startsWith("✅")) d.className = "ok"; if (l.startsWith("❌")) d.className = "bad"; $("log").appendChild(d); }
+  $("log").scrollTop = 1e9;
+}
+function setHdr(el, kind) { el.className = "hdr " + kind; }
+function render(i) {
+  info = i;
+  $("path").textContent = i.valid ? i.path : "沒有找到遊戲目錄，請點「手動選擇」";
+  const st = $("state");
+  if (!i.valid) { st.textContent = "—"; st.className = "state unk"; $("orb").src = "img/orb/annul.png"; setHdr($("stateHdr"), "magic"); }
+  else if (i.state === "ZH") { st.textContent = "繁體中文"; st.className = "state zh"; $("orb").src = "img/orb/divine.png"; setHdr($("stateHdr"), "unique"); }
+  else if (i.state === "EN") { st.textContent = "English"; st.className = "state en"; $("orb").src = "img/orb/transmute.png"; setHdr($("stateHdr"), "magic"); }
+  else { st.textContent = "無法識別"; st.className = "state unk"; $("orb").src = "img/orb/annul.png"; setHdr($("stateHdr"), "magic"); }
+  const sepImg = `url(img/ui/itemsseparator${i.state === "ZH" ? "unique" : "magic"}.png)`;
+  document.querySelectorAll(".sep").forEach((e) => e.style.backgroundImage = sepImg);
+  $("running").textContent = i.running ? "遊戲正在執行中" : "";
+  if (i.running && !window.__noPoll) muteForGame();
+  const lock = i.busy || !i.valid || i.running || !i.toolsOK;
+  $("zh").disabled = lock;
+  $("en").disabled = lock || !i.hasOfficial || i.state === "EN";
+  $("v1").disabled = lock || !i.hasV1; $("v1row").style.display = i.hasV1 ? "" : "none";
+  $("launch").disabled = i.busy || !i.valid || i.running;
+  $("launchText").textContent = i.state === "ZH" ? "進入遊戲" : "進入遊戲 · EN";
+  $("open").disabled = !i.valid;
+  if (!i.toolsOK) setLog(["❌ 找不到漢化工具（tools/ 與 lib/），請重新安裝本軟體。"]);
+}
+function busyUI(on, title) {
+  $("bar").className = on ? "bar on" : "bar";
+  $("task").innerHTML = on ? '<span class="spin"></span>' + title : title;
+  if (on) music.volume = 0.12; else music.volume = MUSIC_VOL;
+}
+async function refresh(force) { if (DEMO) return; try { render(await mygo.call(force ? "Svc.Refresh" : "Svc.Info")); } catch (e) { setLog(["❌ " + e.message]); } }
+async function poll() {
+  if (polling) return; polling = true;
+  busyUI(true, "進行中…");
+  let ok = false, task = "";
+  for (;;) {
+    const p = await mygo.call("Svc.GetProgress");
+    setLog(p.lines); busyUI(true, p.task + " · 進行中…");
+    if (!p.busy) { ok = !!p.ok; task = p.task; break; }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  busyUI(false, task + (ok ? " · 完成" : " · 失敗"));
+  if (ok) { sfx("complete"); celebrate(); } else sfx("fail");
+  polling = false; refresh(true);
+}
+async function act(method, confirmText) {
+  if (confirmText && !confirm(confirmText)) return;
+  sfx("accept");
+  try { await mygo.call(method); render({ ...info, busy: true }); poll(); } catch (e) { setLog(["❌ " + e.message]); }
+}
+$("zh").onclick = () => act("Svc.Localize");
+$("en").onclick = () => act("Svc.Restore", "用英文原版副本覆蓋目前的 Content.ggpk？");
+$("v1").onclick = () => act("Svc.RestoreV1", "用上一版繁中覆蓋目前的 Content.ggpk？");
+$("refresh").onclick = () => refresh(true);
+$("open").onclick = () => mygo.call("Svc.OpenFolder");
+$("choose").onclick = async () => { try { render(await mygo.call("Svc.ChoosePath")); } catch (e) { setLog(["❌ " + e.message]); } };
+$("launch").onclick = async () => { try { setLog([await mygo.call("Svc.Launch")]); muteForGame(); drop(innerWidth / 2, innerHeight / 2 - 40, "portal", "傳送門已開啟"); setTimeout(() => refresh(false), 3000); } catch (e) { setLog(["❌ " + e.message]); } };
+
+/* 截图演示用：只改界面，不调用任何 Go 方法 */
+window.__demo = (kind) => {
+  const base = { path: "/Users/you/Library/Application Support/Path of Exile 2", valid: true, hasOfficial: true, hasV1: false, running: false, busy: false, toolsOK: true };
+  $("help").classList.toggle("on", kind === "help");
+  if (kind === "en" || kind === "help") { render({ ...base, state: "EN" }); busyUI(false, "日誌"); setLog(["就緒。"]); }
+  if (kind === "busy") { render({ ...base, state: "EN", busy: true }); busyUI(true, "漢化 · 進行中…"); setLog(["檢查當前狀態……", "當前是英文原版，先保存英文原版副本（APFS 克隆）……", "生成測試副本並打補丁……（約 1 分鐘）"]); }
+  if (kind === "done") { render({ ...base, state: "ZH" }); busyUI(false, "漢化 · 完成"); setLog(["檢查當前狀態……", "生成測試副本並打補丁……（約 1 分鐘）", "核對補丁……", "✅ 已切換為繁體中文。請用本軟體的「進入遊戲」啟動。"]); celebrate(); }
+  if (kind === "missing") { render({ ...base, valid: false, path: "", state: "?" }); busyUI(false, "日誌"); setLog(["就緒。"]); }
+  if (kind === "running") { render({ ...base, state: "ZH", running: true }); busyUI(false, "日誌"); setLog(["已啟動繁中版：等啟動器顯示 Connecting… 時，直接點右下角 Launch 進入遊戲（不會還原漢化）"]); }
+};
+
+refresh(false);
+if (!DEMO) { mygo.call("Svc.GetProgress").then((p) => { if (p.busy) poll(); }); setInterval(() => { if (!polling && !window.__noPoll) refresh(false); }, 2000);
+  const wake = () => { if (!polling && !window.__noPoll) refresh(false); };
+  addEventListener("focus", wake); document.addEventListener("visibilitychange", wake); }
+</script>
+</body>
+</html>

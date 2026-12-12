@@ -1,0 +1,111 @@
+# Read-only reader for PoE2 Content.ggpk (GGPK v4) -> Bundles2/_.index.bin -> path list.
+# Opens the ggpk with "rb" only; never writes to it.
+import ctypes, struct, sys, os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+lib = ctypes.CDLL(os.path.join(HERE, "..", "lib", "libooz.dylib"))
+lib.ooz_decompress.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_size_t]
+lib.ooz_decompress.restype = ctypes.c_int
+
+
+def decompress_bundle(raw):
+    us, tp, hp = struct.unpack_from("<III", raw, 0)
+    enc, _u, uns, tps, cnt, gran = struct.unpack_from("<IIQQII", raw, 12)
+    sizes = struct.unpack_from("<%dI" % cnt, raw, 60)
+    pos = 60 + 4 * cnt
+    out = bytearray()
+    for i, cs in enumerate(sizes):
+        want = gran if i < cnt - 1 else uns - gran * (cnt - 1)
+        buf = ctypes.create_string_buffer(want + 64)
+        n = lib.ooz_decompress(bytes(raw[pos:pos + cs]), cs, buf, want)
+        if n != want:
+            raise RuntimeError("block %d failed: got %d want %d" % (i, n, want))
+        out += buf.raw[:want]
+        pos += cs
+    return bytes(out)
+
+
+class GGPK:
+    def __init__(self, path):
+        self.f = open(path, "rb")
+        h = self.f.read(28)
+        ln, tag, ver = struct.unpack("<I4sI", h[:12])
+        assert tag == b"GGPK" and ver == 4, (tag, ver)
+        self.root = struct.unpack("<Q", h[12:20])[0]
+
+    def rec(self, o):
+        f = self.f
+        f.seek(o)
+        l, t, nl = struct.unpack("<I4sI", f.read(12))
+        cnt = struct.unpack("<I", f.read(4))[0] if t == b"PDIR" else 0
+        f.read(32)
+        name = f.read(nl * 4).decode("utf-32le").rstrip("\0")
+        if t == b"PDIR":
+            kids = [struct.unpack("<iQ", f.read(12))[1] for _ in range(cnt)]
+            return t, name, kids
+        return t, name, (f.tell(), o + l - f.tell())
+
+    def find(self, path):
+        o = self.root
+        for part in path.split("/"):
+            t, n, kids = self.rec(o)
+            for k in kids:
+                if self.rec(k)[1].lower() == part.lower():
+                    o = k
+                    break
+            else:
+                return None
+        return self.rec(o)
+
+    def read_file(self, path):
+        t, n, (off, size) = self.find(path)
+        self.f.seek(off)
+        return self.f.read(size)
+
+
+def parse_index(d):
+    p = 0
+    def u32():
+        nonlocal p
+        v = struct.unpack_from("<I", d, p)[0]; p += 4; return v
+    bundles = []
+    for _ in range(u32()):
+        nl = u32(); name = d[p:p + nl].decode("utf-8", "replace"); p += nl
+        bundles.append((name, u32()))
+    files = {}
+    for _ in range(u32()):
+        h, bi, off, sz = struct.unpack_from("<QIII", d, p); p += 20
+        files[h] = (bi, off, sz)
+    reps = []
+    for _ in range(u32()):
+        reps.append(struct.unpack_from("<QIII", d, p)); p += 20
+    rep_data = decompress_bundle(d[p:])
+    paths = []
+    for h, off, sz, rsz in reps:
+        seg = rep_data[off:off + sz]
+        q = 0; base = False; temp = []
+        while q + 4 <= len(seg):
+            cmd = struct.unpack_from("<I", seg, q)[0]; q += 4
+            if cmd == 0:
+                base = not base
+                if base:
+                    temp = []
+                continue
+            e = seg.index(b"\0", q)
+            s = seg[q:e].decode("utf-8", "replace"); q = e + 1
+            if cmd - 1 < len(temp):
+                s = temp[cmd - 1] + s
+            (temp if base else paths).append(s)
+    return bundles, files, paths
+
+
+if __name__ == "__main__":
+    g = GGPK(sys.argv[1])
+    raw = g.read_file("Bundles2/_.index.bin")
+    idx = decompress_bundle(raw)
+    bundles, files, paths = parse_index(idx)
+    print("bundles", len(bundles), "files", len(files), "paths", len(paths))
+    out = sys.argv[2]
+    with open(out, "w") as fo:
+        fo.write("\n".join(paths))
+    print("wrote", out)
