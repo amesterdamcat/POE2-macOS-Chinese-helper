@@ -105,8 +105,19 @@ func saveCfg(p string) {
 	os.WriteFile(cfgFile(), b, 0o644)
 }
 
+// gameRunning 按进程的可执行文件名判断游戏或官方启动器是否在运行。
+// 只看程序本身（ps comm），不看命令行参数，避免把命令文本里恰好带着游戏路径的其他进程误判为游戏。
 func gameRunning() bool {
-	return exec.Command("/usr/bin/pgrep", "-f", "Path of Exile 2.app/Contents/MacOS/").Run() == nil
+	out, err := exec.Command("/bin/ps", "-axo", "comm=").Output()
+	if err != nil {
+		return false
+	}
+	for _, l := range strings.Split(string(out), "\n") {
+		if filepath.Base(strings.TrimSpace(l)) == "Path of Exile 2" {
+			return true
+		}
+	}
+	return false
 }
 
 func python() string {

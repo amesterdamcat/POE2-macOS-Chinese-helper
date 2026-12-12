@@ -2,7 +2,7 @@
 # 跳过启动器的文件核对启动游戏，汉化不会被覆盖。启动后显示 Connecting… 时，点右下角 Launch 进入游戏。
 G="$HOME/Library/Application Support/Path of Exile 2"
 T="$(cd "$(dirname "$0")/../tools" && pwd)"
-if pgrep -f "Path of Exile 2.app/Contents/MacOS" >/dev/null; then
+if ps -axo comm= | grep -q -E '(^|/)Path of Exile 2$'; then
   echo "游戏或启动器已经在运行。"; read -r -p "按回车关闭窗口" _; exit 0
 fi
 STATE=$(python3 -I "$T/state.py" "$G/Content.ggpk" 2>/dev/null)

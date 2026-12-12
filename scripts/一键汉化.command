@@ -6,7 +6,7 @@ mkdir -p "$HOME/Library/Logs/PoE2-zh-helper"; LOG="$HOME/Library/Logs/PoE2-zh-he
 fail() { echo; echo "❌ $1"; echo "（游戏文件没有被改动。日志：$LOG）"; read -r -p "按回车关闭窗口" _; exit 1; }
 
 echo "== 流亡黯道2 繁中汉化 =="
-if pgrep -f "Path of Exile 2.app/Contents/MacOS" >/dev/null; then
+if ps -axo comm= | grep -q -E '(^|/)Path of Exile 2$'; then
   fail "请先完全退出游戏和启动器，再双击运行。"
 fi
 [ -f "$G/Content.ggpk" ] || fail "找不到 $G/Content.ggpk"

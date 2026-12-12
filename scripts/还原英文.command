@@ -2,7 +2,7 @@
 # 一键还原成官方英文原版（用保存的英文原版副本）。
 G="$HOME/Library/Application Support/Path of Exile 2"
 T="$(cd "$(dirname "$0")/../tools" && pwd)"
-if pgrep -f "Path of Exile 2.app/Contents/MacOS" >/dev/null; then
+if ps -axo comm= | grep -q -E '(^|/)Path of Exile 2$'; then
   echo "请先完全退出游戏和启动器。"; read -r -p "按回车关闭窗口" _; exit 1
 fi
 STATE=$(python3 -I "$T/state.py" "$G/Content.ggpk" 2>/dev/null)
