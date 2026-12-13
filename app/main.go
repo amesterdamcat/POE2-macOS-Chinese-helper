@@ -342,7 +342,9 @@ func (s *Svc) begin(task string) (string, error) {
 	return s.path, nil
 }
 
-func (s *Svc) finish(err error) {
+// finish 结束任务。done 是成功后已知的语言状态（ZH/EN），直接记下，界面不必再花几秒重新读取 ggpk；
+// 未知或失败时为 ""，下次查询时重新读取。
+func (s *Svc) finish(err error, done string) {
 	s.mu.Lock()
 	ok := err == nil
 	if err != nil {
@@ -354,7 +356,10 @@ func (s *Svc) finish(err error) {
 		}
 		s.prog.Lines = append(s.prog.Lines, "（游戏文件没有被改动）")
 	}
-	s.prog.Busy, s.prog.OK, s.state = false, &ok, ""
+	s.prog.Busy, s.prog.OK, s.state, s.stateErr = false, &ok, "", ""
+	if ok && done != "" {
+		s.state = done
+	}
 	if s.lockf != nil {
 		s.lockf.Close()
 		s.lockf = nil
@@ -399,7 +404,7 @@ func (s *Svc) Localize() error {
 	if err != nil {
 		return err
 	}
-	go func() { s.finish(s.localize(g)) }()
+	go func() { s.finish(s.localize(g), "ZH") }()
 	return nil
 }
 
@@ -506,7 +511,7 @@ func (s *Svc) Restore() error {
 			}
 			s.say("✅ 已还原为英文原版。现在可以正常使用官方启动器（游戏有更新时它会自动下载）。")
 			return nil
-		}())
+		}(), "EN")
 	}()
 	return nil
 }
@@ -528,7 +533,7 @@ func (s *Svc) RestoreV1() error {
 			}
 			s.say("✅ 已切回上一版繁中。")
 			return nil
-		}())
+		}(), "ZH")
 	}()
 	return nil
 }
@@ -722,7 +727,7 @@ func (s *Svc) UpdateGame() error {
 			}
 			s.say("✅ 官方启动器已打开，它会自动下载更新。下载完成后先完全退出启动器（Cmd+Q），再回来点「一鍵漢化」。")
 			return nil
-		}())
+		}(), "")
 	}()
 	return nil
 }

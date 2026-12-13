@@ -397,7 +397,8 @@ async function poll() {
   }
   busyUI(false, task + (ok ? " · 完成" : " · 失敗"));
   if (ok) { sfx("complete"); celebrate(); } else sfx("fail");
-  polling = false; await refresh(true); checkGame(false);
+  // 任务结束后立刻解除按钮锁定；后端已记下成功后的语言状态，普通查询即可拿到，不必强制重读 ggpk
+  polling = false; render({ ...info, busy: false }); await refresh(false); checkGame(false);
 }
 async function act(method, confirmText) {
   if (confirmText && !confirm(confirmText)) return;
@@ -500,7 +501,7 @@ $("helpClose").addEventListener("click", () => { if (pendingUpd) { pendingUpd = 
 
 /* 截图演示用：只改界面，不调用任何 Go 方法 */
 window.__demo = (kind) => {
-  const base = { version: "1.0.3", path: "/Users/you/Library/Application Support/Path of Exile 2", valid: true, hasOfficial: true, hasV1: false, running: false, busy: false, toolsOK: true };
+  const base = { version: "1.0.4", path: "/Users/you/Library/Application Support/Path of Exile 2", valid: true, hasOfficial: true, hasV1: false, running: false, busy: false, toolsOK: true };
   $("help").classList.toggle("on", kind === "help");
   $("upd").classList.remove("on"); $("gupd").classList.remove("on");
   if (kind !== "gupdate") paintGame({ local: "1.0.0.3.3", server: "1.0.0.3.3", newer: false });
