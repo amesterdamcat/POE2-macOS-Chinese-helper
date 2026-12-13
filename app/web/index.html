@@ -98,18 +98,22 @@
   #tools svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
   /* ── 说明弹窗 ── */
-  #help, #upd { position:fixed; inset:0; z-index: 20; background: rgba(0,0,0,.7); display:none; align-items:center; justify-content:center; padding: 20px; }
-  #help.on, #upd.on { display:flex; }
-  #help .panel, #upd .panel { margin: 0; max-height: 100%; display:flex; flex-direction:column; }
-  #help .txt, #upd .txt { overflow:auto; padding: 12px 24px 6px; text-align:left; font-size: 13px; line-height: 1.7; color: var(--text); user-select:text; }
-  #help h3, #upd h3 { margin: 10px 0 2px; font: 15px "PoeTitle", var(--zh); color: var(--gold); letter-spacing: 2px; text-align:center; }
-  #help p, #help li, #upd p, #upd li { margin: 4px 0; } #help ul, #upd ul { margin: 4px 0; padding-left: 20px; }
+  #help, #upd, #gupd { position:fixed; inset:0; z-index: 20; background: rgba(0,0,0,.7); display:none; align-items:center; justify-content:center; padding: 20px; }
+  #help.on, #upd.on, #gupd.on { display:flex; }
+  #help .panel, #upd .panel, #gupd .panel { margin: 0; max-height: 100%; display:flex; flex-direction:column; }
+  #help .txt, #upd .txt, #gupd .txt { overflow:auto; padding: 12px 24px 6px; text-align:left; font-size: 13px; line-height: 1.7; color: var(--text); user-select:text; }
+  #help h3, #upd h3, #gupd h3 { margin: 10px 0 2px; font: 15px "PoeTitle", var(--zh); color: var(--gold); letter-spacing: 2px; text-align:center; }
+  #help p, #help li, #upd p, #upd li, #gupd p, #gupd li { margin: 4px 0; } #help ul, #upd ul, #gupd ul { margin: 4px 0; padding-left: 20px; }
   #help .warn { color: #e8a080; }
-  #help code, #upd code { font: 12px ui-monospace, Menlo, monospace; color: #fff; }
-  #help .row, #upd .row { padding: 8px 0 14px; margin: 0; gap: 8px; }
-  #upd { z-index: 21; }
-  #upd .panel { width: 100%; max-width: 500px; }
-  #upd .ver { text-align:center; color: var(--dim); font-size: 12px; margin: 2px 0 6px; }
+  #help code, #upd code, #gupd code { font: 12px ui-monospace, Menlo, monospace; color: #fff; }
+  #help .row, #upd .row, #gupd .row { padding: 8px 0 14px; margin: 0; gap: 8px; }
+  #upd { z-index: 21; } #gupd { z-index: 22; }
+  #upd .panel, #gupd .panel { width: 100%; max-width: 500px; }
+  #gupd b { color: #fff; font-weight: normal; } #gupd .ver b { color: var(--bad); }
+  #gupd .row { flex-wrap: wrap; }
+  .gamever { font-size: 12px; color: var(--dim); margin-top: 4px; min-height: 18px; }
+  .gamever.new { color: var(--bad); cursor: pointer; text-decoration: underline dotted; }
+  #upd .ver, #gupd .ver { text-align:center; color: var(--dim); font-size: 12px; margin: 2px 0 6px; }
   #upd .ver b { color: var(--foil); font-weight: normal; }
   #upd b { color: #fff; font-weight: normal; }
   #bUpd { position: relative; }
@@ -169,6 +173,7 @@
       <div class="lbl">當前語言</div>
       <div class="stateRow"><img class="bigorb" id="orb" src="img/orb/divine.png" alt=""><div class="state" id="state">…</div></div>
       <div class="running" id="running"></div>
+      <div class="gamever" id="gamever"></div>
       <div class="flavour">「瓦爾克拉斯的流亡者啊，以你熟悉的文字，踏上這條黯道。」</div>
       <div class="row"><button class="btn sm generic" id="refresh"><i class="l"></i><span>重新檢查</span><i class="r"></i></button></div>
     </div>
@@ -209,8 +214,8 @@
         <li>遊戲所有文字都存在 <code>Content.ggpk</code> 資源包裡。Mac 版與 PC 版是同一套資料，只是 Mac 版沒有開放繁中選項。</li>
         <li>「一鍵漢化」會先把英文原版 <code>ggpk</code> 以 APFS 克隆另存為 <code>Content.ggpk.official</code>（幾乎不佔空間），再在一份測試副本上把文字表換成繁中、修正字型與標點，核對全部通過後才替換正式檔案；任何一步失敗都不會動到原檔。</li>
         <li>官方啟動器在更新時會把 <code>ggpk</code> 還原成英文，所以繁中狀態下請用本軟體「進入遊戲」（會略過啟動器的更新檢查）。</li>
-        <li>「還原英文」直接用 <code>.official</code> 副本覆蓋回去。遊戲更新後：先還原英文 → 用官方啟動器更新 → 再點一次「一鍵漢化」。</li>
-        <li>本軟體只在啟動時（或點右上角 ⟳）向 GitHub 查詢有沒有新版本，不上傳、不收集任何資料；不修改遊戲程式本身，只改動本機的資源包。</li>
+        <li>「還原英文」直接用 <code>.official</code> 副本覆蓋回去。遊戲更新後：先還原英文 → 用官方啟動器更新 → 再點一次「一鍵漢化」。官方有新版本時本軟體會提示，並可一鍵完成前兩步。</li>
+        <li>本軟體只在啟動時（或點右上角 ⟳）向 GitHub 查詢本軟體有沒有新版本，並像官方啟動器一樣向官方補丁伺服器查詢最新遊戲版本號；不上傳、不收集任何資料；不修改遊戲程式本身，只改動本機的資源包。</li>
       </ul>
       <h3>免責聲明</h3>
       <p class="warn">本軟體為玩家個人製作的非官方工具，與 Grinding Gear Games（GGG）及其代理商無任何關聯，也未經其認可。</p>
@@ -232,6 +237,24 @@
       <button class="btn sm orange" id="updGo"><i class="l"></i><span>下載更新</span><i class="r"></i></button>
       <button class="btn sm generic" id="updSkip"><i class="l"></i><span>略過此版本</span><i class="r"></i></button>
       <button class="btn sm generic" id="updClose"><i class="l"></i><span>稍後</span><i class="r"></i></button>
+    </div>
+  </div>
+</div>
+<div id="gupd">
+  <div class="panel">
+    <div class="hdr rare"><i class="l"></i><span>遊戲有更新</span><i class="r"></i></div>
+    <div class="txt">
+      <div class="ver" id="gupdVer"></div>
+      <p>官方發布了新的遊戲版本。繁中狀態下用本軟體進入遊戲會略過官方更新，<b>舊版客戶端連上新版伺服器容易出錯或崩潰</b>，建議先更新：</p>
+      <ul>
+        <li>點下方「<b>還原英文並更新</b>」：自動還原英文、打開官方啟動器下載更新。</li>
+        <li>下載完成後，<b>完全退出啟動器（Cmd+Q）</b>，回到本軟體點「<b>一鍵漢化</b>」。</li>
+      </ul>
+    </div>
+    <div class="row">
+      <button class="btn sm orange" id="gupdGo" style="width:180px"><i class="l"></i><span>還原英文並更新</span><i class="r"></i></button>
+      <button class="btn sm generic" id="gupdAnyway"><i class="l"></i><span>仍然進入遊戲</span><i class="r"></i></button>
+      <button class="btn sm generic" id="gupdClose"><i class="l"></i><span>稍後</span><i class="r"></i></button>
     </div>
   </div>
 </div>
@@ -374,7 +397,7 @@ async function poll() {
   }
   busyUI(false, task + (ok ? " · 完成" : " · 失敗"));
   if (ok) { sfx("complete"); celebrate(); } else sfx("fail");
-  polling = false; refresh(true);
+  polling = false; await refresh(true); checkGame(false);
 }
 async function act(method, confirmText) {
   if (confirmText && !confirm(confirmText)) return;
@@ -384,10 +407,41 @@ async function act(method, confirmText) {
 $("zh").onclick = () => act("Svc.Localize");
 $("en").onclick = () => act("Svc.Restore", "用英文原版副本覆蓋目前的 Content.ggpk？");
 $("v1").onclick = () => act("Svc.RestoreV1", "用上一版繁中覆蓋目前的 Content.ggpk？");
-$("refresh").onclick = () => refresh(true);
+$("refresh").onclick = async () => { await refresh(true); checkGame(true); };
 $("open").onclick = () => mygo.call("Svc.OpenFolder");
 $("choose").onclick = async () => { try { render(await mygo.call("Svc.ChoosePath")); } catch (e) { setLog(["❌ " + e.message]); } };
-$("launch").onclick = async () => { try { setLog([await mygo.call("Svc.Launch")]); muteForGame(); drop(innerWidth / 2, innerHeight / 2 - 40, "portal", "傳送門已開啟"); setTimeout(() => refresh(false), 3000); } catch (e) { setLog(["❌ " + e.message]); } };
+async function doLaunch() { try { setLog([await mygo.call("Svc.Launch")]); muteForGame(); drop(innerWidth / 2, innerHeight / 2 - 40, "portal", "傳送門已開啟"); setTimeout(() => refresh(false), 3000); } catch (e) { setLog(["❌ " + e.message]); } }
+$("launch").onclick = async () => {
+  // 繁中状态会略过官方更新，所以先查一次官方有没有新版本
+  if (info.state === "ZH") { const g = await checkGame(true); if (g && g.newer) { showGupd(g, true); return; } }
+  doLaunch();
+};
+
+/* 游戏版本：本机（官方启动器最后一次更新到的版本）对比官方补丁服务器上的最新版本 */
+let gv = null;
+function paintGame(g) {
+  gv = g; const el = $("gamever");
+  el.className = "gamever" + (g && g.newer ? " new" : "");
+  if (!g || (!g.local && !g.server)) { el.textContent = g && g.err ? "遊戲版本：" + g.err : ""; return; }
+  if (g.newer) el.textContent = `遊戲有更新：本機 ${g.local} → 最新 ${g.server}（點此查看）`;
+  else if (g.server && g.local) el.textContent = `遊戲版本 ${g.local} · 已是最新`;
+  else el.textContent = `遊戲版本 ${g.local || "未知"}` + (g.err ? ` · ${g.err}` : g.server ? ` · 最新 ${g.server}` : "");
+}
+async function checkGame(force) {
+  if (DEMO || !info.valid) return null;
+  try { const g = await mygo.call("Svc.GameVersion", !!force); paintGame(g); return g; } catch { return null; }
+}
+function showGupd(g, fromLaunch) {
+  $("gupdVer").innerHTML = ""; $("gupdVer").append(`本機 ${g.local}  →  最新 `); const b = document.createElement("b"); b.textContent = g.server; $("gupdVer").appendChild(b);
+  $("gupdAnyway").style.display = fromLaunch ? "" : "none";
+  $("gupdGo").disabled = !!(info.busy || info.running);
+  $("gupd").classList.add("on");
+}
+$("gamever").onclick = () => { if (gv && gv.newer) showGupd(gv, false); };
+$("gupdGo").onclick = () => { $("gupd").classList.remove("on"); act("Svc.UpdateGame"); };
+$("gupdAnyway").onclick = () => { $("gupd").classList.remove("on"); doLaunch(); };
+$("gupdClose").onclick = () => $("gupd").classList.remove("on");
+$("gupd").onclick = (e) => { if (e.target.id === "gupd") $("gupd").classList.remove("on"); };
 
 /* 检查更新：每次启动读取 GitHub 最新 Release，有新版本就弹窗显示更新内容 */
 function mdInline(parent, text) {
@@ -446,9 +500,11 @@ $("helpClose").addEventListener("click", () => { if (pendingUpd) { pendingUpd = 
 
 /* 截图演示用：只改界面，不调用任何 Go 方法 */
 window.__demo = (kind) => {
-  const base = { version: "1.0.2", path: "/Users/you/Library/Application Support/Path of Exile 2", valid: true, hasOfficial: true, hasV1: false, running: false, busy: false, toolsOK: true };
+  const base = { version: "1.0.3", path: "/Users/you/Library/Application Support/Path of Exile 2", valid: true, hasOfficial: true, hasV1: false, running: false, busy: false, toolsOK: true };
   $("help").classList.toggle("on", kind === "help");
-  $("upd").classList.remove("on");
+  $("upd").classList.remove("on"); $("gupd").classList.remove("on");
+  if (kind !== "gupdate") paintGame({ local: "1.0.0.3.3", server: "1.0.0.3.3", newer: false });
+  if (kind === "gupdate") { render({ ...base, state: "ZH" }); busyUI(false, "日誌"); setLog(["就緒。"]); const g = { local: "1.0.0.3.3", server: "1.0.0.3.4", newer: true }; paintGame(g); showGupd(g, true); }
   if (kind === "en" || kind === "help") { render({ ...base, state: "EN" }); busyUI(false, "日誌"); setLog(["就緒。"]); }
   if (kind === "busy") { render({ ...base, state: "EN", busy: true }); busyUI(true, "漢化 · 進行中…"); setLog(["檢查當前狀態……", "當前是英文原版，先保存英文原版副本（APFS 克隆）……", "生成測試副本並打補丁……（約 1 分鐘）"]); }
   if (kind === "done") { render({ ...base, state: "ZH" }); busyUI(false, "漢化 · 完成"); setLog(["檢查當前狀態……", "生成測試副本並打補丁……（約 1 分鐘）", "核對補丁……", "✅ 已切換為繁體中文。請用本軟體的「進入遊戲」啟動。"]); celebrate(); }
@@ -458,8 +514,10 @@ window.__demo = (kind) => {
   if (kind === "running") { render({ ...base, state: "ZH", running: true }); busyUI(false, "日誌"); setLog(["已啟動繁中版：等啟動器顯示 Connecting… 時，直接點右下角 Launch 進入遊戲（不會還原漢化）"]); }
 };
 
-refresh(false);
-if (!DEMO) { setTimeout(() => checkUpdate(false), 1500); mygo.call("Svc.GetProgress").then((p) => { if (p.busy) poll(); }); setInterval(() => { if (!polling && !window.__noPoll) refresh(false); }, 2000);
+const firstLoad = refresh(false);
+if (!DEMO) { setTimeout(() => checkUpdate(false), 1500);
+  // 启动时查一次游戏版本；繁中状态且官方有更新就弹窗提醒（帮助/本软体更新弹窗开着时稍后再弹）
+  firstLoad.then(async () => { const g = await checkGame(true); if (g && g.newer && info.state === "ZH") { const wait = () => ($("help").classList.contains("on") || $("upd").classList.contains("on")) ? setTimeout(wait, 800) : showGupd(g, false); wait(); } }); mygo.call("Svc.GetProgress").then((p) => { if (p.busy) poll(); }); setInterval(() => { if (!polling && !window.__noPoll) refresh(false); }, 2000);
   const wake = () => { if (!polling && !window.__noPoll) refresh(false); };
   addEventListener("focus", wake); document.addEventListener("visibilitychange", wake); }
 </script>

@@ -8,12 +8,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -61,6 +64,8 @@ type Svc struct {
 	stateErr string
 	prog     Progress
 	lockf    *os.File // 游戏目录下的任务锁，子进程继承，助手被关掉也不会并发
+	srvVer   string   // 补丁服务器上的最新游戏版本（缓存）
+	srvAt    time.Time
 }
 
 func home() string { h, _ := os.UserHomeDir(); return h }
@@ -410,15 +415,31 @@ func (s *Svc) localize(g string) error {
 	}
 	s.say("检查当前状态……")
 	st, why := readState(ggpk)
+	s.say("检查游戏版本……")
+	gv := s.gameVer(g, true)
 	switch st {
 	case "EN":
+		if gv.Newer {
+			return fmt.Errorf("官方已发布游戏更新（本机 %s → 最新 %s）。请先点「進入遊戲」用官方启动器更新，下载完后完全退出启动器（Cmd+Q），再回来汉化", gv.Local, gv.Server)
+		}
 		s.say("当前是英文原版，先保存英文原版副本（APFS 克隆）……")
 		if err := clone(ggpk, off); err != nil {
 			return err
 		}
+		if gv.Local != "" {
+			os.WriteFile(officialVerFile(g), []byte(gv.Local+"\n"), 0o644)
+		} else {
+			os.Remove(officialVerFile(g))
+		}
 	case "ZH":
 		if !fileExists(off) {
 			return errors.New("当前已是繁中，但找不到英文原版副本 Content.ggpk.official")
+		}
+		if ov := officialVer(g); ov != "" && gv.Local != "" && ov != gv.Local {
+			return fmt.Errorf("游戏已更新到 %s，但英文原版副本还是 %s 版，用它重新汉化会把游戏退回旧版。请点「還原英文」，再点「進入遊戲」让官方启动器更新到最新，下载完后退出启动器，再回来汉化", gv.Local, ov)
+		}
+		if gv.Newer {
+			return fmt.Errorf("官方已发布游戏更新（本机 %s → 最新 %s）。请先点「還原英文」，再点「進入遊戲」让官方启动器更新，下载完后退出启动器，再回来汉化", gv.Local, gv.Server)
 		}
 		s.say("当前已是繁中，将基于英文原版副本重新生成。")
 	default:
@@ -483,7 +504,7 @@ func (s *Svc) Restore() error {
 			if err := clone(off, filepath.Join(g, "Content.ggpk")); err != nil {
 				return err
 			}
-			s.say("✅ 已还原为英文原版。现在可以正常使用官方启动器。")
+			s.say("✅ 已还原为英文原版。现在可以正常使用官方启动器（游戏有更新时它会自动下载）。")
 			return nil
 		}())
 	}()
@@ -542,6 +563,168 @@ func (s *Svc) Launch() (string, error) {
 	}
 	go c.Wait()
 	return msg, nil
+}
+
+// ── 游戏版本检测 ──
+// 官方启动器每次更新时会向补丁服务器查询最新版本，并在 Cache/Logs/Client.txt 记一行
+// "Web root: https://patch-poe2.poecdn.com/<版本>/"。本机版本取日志里最后一条，最新版本向补丁服务器查询（与启动器相同的匿名请求）。
+
+const patchServer = "patch.pathofexile2.com:13060"
+
+var reWebRoot = regexp.MustCompile(`patch-poe2\.poecdn\.com/([0-9]+(?:\.[0-9]+)+)/`)
+
+// serverGameVer 向官方补丁服务器查询当前最新的游戏版本号。
+func serverGameVer() (string, error) {
+	c, err := net.DialTimeout("tcp", patchServer, 6*time.Second)
+	if err != nil {
+		return "", err
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(8 * time.Second))
+	if _, err := c.Write([]byte{1, 6}); err != nil {
+		return "", err
+	}
+	var buf []byte
+	tmp := make([]byte, 1024)
+	for len(buf) < 8192 {
+		n, err := c.Read(tmp)
+		buf = append(buf, tmp[:n]...)
+		// 回复里是 UTF-16LE 字符串，网址都是 ASCII，去掉 0 字节即可匹配
+		if m := reWebRoot.FindSubmatch(bytes.ReplaceAll(buf, []byte{0}, nil)); m != nil {
+			return string(m[1]), nil
+		}
+		if err != nil {
+			break
+		}
+	}
+	return "", errors.New("补丁服务器的回复里没有版本号")
+}
+
+// localGameVer 从游戏日志里找最后一次官方启动器更新到的版本；找不到返回 ""。
+func localGameVer(g string) string {
+	f, err := os.Open(filepath.Join(g, "Cache/Logs/Client.txt"))
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return ""
+	}
+	key := []byte("Web root: https://patch-poe2.poecdn.com/")
+	const chunk = 8 << 20
+	for end := st.Size(); end > 0; {
+		start := end - chunk
+		if start < 0 {
+			start = 0
+		}
+		hi := end + 128 // 与上一块重叠一点，避免一行被切在两块之间
+		if hi > st.Size() {
+			hi = st.Size()
+		}
+		buf := make([]byte, hi-start)
+		if _, err := f.ReadAt(buf, start); err != nil && !errors.Is(err, io.EOF) {
+			return ""
+		}
+		if i := bytes.LastIndex(buf, key); i >= 0 {
+			if m := reWebRoot.FindSubmatch(buf[i:]); m != nil {
+				return string(m[1])
+			}
+		}
+		end = start
+	}
+	return ""
+}
+
+func officialVerFile(g string) string { return filepath.Join(g, "Content.ggpk.official.version") }
+
+// officialVer 是英文原版副本对应的游戏版本（v1.0.3 起汉化时记录；旧副本没有记录则为 ""）。
+func officialVer(g string) string {
+	b, _ := os.ReadFile(officialVerFile(g))
+	return strings.TrimSpace(string(b))
+}
+
+// GameVer 是本机游戏版本与官方最新版本的比较结果。
+type GameVer struct {
+	Local  string `json:"local"`  // 本机（最后一次官方启动器更新到的版本）
+	Server string `json:"server"` // 官方补丁服务器上的最新版本
+	Newer  bool   `json:"newer"`  // 官方有更新还没装
+	Err    string `json:"err"`    // 查询服务器失败的原因
+}
+
+// serverVer 带 1 分钟缓存地查询最新版本。
+func (s *Svc) serverVer(force bool) (string, error) {
+	s.mu.Lock()
+	v, at := s.srvVer, s.srvAt
+	s.mu.Unlock()
+	if !force && v != "" && time.Since(at) < time.Minute {
+		return v, nil
+	}
+	v, err := serverGameVer()
+	if err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	s.srvVer, s.srvAt = v, time.Now()
+	s.mu.Unlock()
+	return v, nil
+}
+
+func (s *Svc) gameVer(g string, force bool) GameVer {
+	r := GameVer{Local: localGameVer(g)}
+	v, err := s.serverVer(force)
+	if err != nil {
+		r.Err = "查不到官方最新版本（网络不通？）"
+		return r
+	}
+	r.Server = v
+	r.Newer = r.Local != "" && newerThan(v, r.Local)
+	return r
+}
+
+// GameVersion 给界面用：比较本机游戏版本和官方最新版本。
+func (s *Svc) GameVersion(force bool) GameVer {
+	s.mu.Lock()
+	g := s.path
+	s.mu.Unlock()
+	if !validGame(g) {
+		return GameVer{}
+	}
+	return s.gameVer(g, force)
+}
+
+// UpdateGame 为官方更新做准备：繁中状态先还原英文，然后打开官方启动器让它更新。
+func (s *Svc) UpdateGame() error {
+	g, err := s.begin("更新遊戲")
+	if err != nil {
+		return err
+	}
+	go func() {
+		s.finish(func() error {
+			st, why := readState(filepath.Join(g, "Content.ggpk"))
+			switch st {
+			case "ZH":
+				off := filepath.Join(g, "Content.ggpk.official")
+				if !fileExists(off) {
+					return errors.New("找不到英文原版副本 Content.ggpk.official，无法还原")
+				}
+				s.say("先用英文原版副本还原……")
+				if err := clone(off, filepath.Join(g, "Content.ggpk")); err != nil {
+					return err
+				}
+			case "EN":
+			default:
+				return errors.New(why)
+			}
+			s.say("打开官方启动器……")
+			if err := exec.Command("/usr/bin/open", filepath.Join(g, "Path of Exile 2.app")).Run(); err != nil {
+				return fmt.Errorf("打不开官方启动器：%v", err)
+			}
+			s.say("✅ 官方启动器已打开，它会自动下载更新。下载完成后先完全退出启动器（Cmd+Q），再回来点「一鍵漢化」。")
+			return nil
+		}())
+	}()
+	return nil
 }
 
 // Update 是 GitHub 最新 Release 的信息。
@@ -649,7 +832,7 @@ func main() {
 				}
 				shot("real")
 				win.Page().Eval("window.__noPoll = true; if (window.__still) document.head.insertAdjacentHTML('beforeend', '<style>*{animation:none!important;transition:none!important}</style>')")
-				for _, k := range []string{"en", "busy", "done", "missing", "running", "help", "fail", "update"} {
+				for _, k := range []string{"en", "busy", "done", "missing", "running", "help", "fail", "update", "gupdate"} {
 					win.Page().Eval("window.__demo('" + k + "')")
 					time.Sleep(2500 * time.Millisecond)
 					win.CapturePage()
