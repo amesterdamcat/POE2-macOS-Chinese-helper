@@ -217,6 +217,12 @@
         <li>「還原英文」直接用 <code>.official</code> 副本覆蓋回去。遊戲更新後：先還原英文 → 用官方啟動器更新 → 再點一次「一鍵漢化」。官方有新版本時本軟體會提示，並可一鍵完成前兩步。</li>
         <li>本軟體只在啟動時（或點右上角 ⟳）向 GitHub 查詢本軟體有沒有新版本，並像官方啟動器一樣向官方補丁伺服器查詢最新遊戲版本號；不上傳、不收集任何資料；不修改遊戲程式本身，只改動本機的資源包。</li>
       </ul>
+      <h3>遊戲玩一陣子就閃退？</h3>
+      <ul>
+        <li>這是 Mac 版官方客戶端的問題，英文原版也會發生，與漢化無關：收到某些世界／交易頻道訊息時，客戶端解析失敗直接閃退（崩潰報告裡是 <code>Network::DeserialisationFailure</code>）。</li>
+        <li>暫時的解決辦法：在聊天框輸入 <code>/dnd</code> 開啟勿擾模式，並到「選項 → 介面 → 聊天」取消勾選「顯示世界頻道」和「顯示交易頻道」。公會頻道和私聊不受影響。</li>
+        <li>實測：關閉前每 20～40 分鐘閃退一次，關閉後連續掛機近 2 小時都沒有閃退。等官方修好後再打開即可。</li>
+      </ul>
       <h3>免責聲明</h3>
       <p class="warn">本軟體為玩家個人製作的非官方工具，與 Grinding Gear Games（GGG）及其代理商無任何關聯，也未經其認可。</p>
       <ul class="warn">
@@ -501,7 +507,7 @@ $("helpClose").addEventListener("click", () => { if (pendingUpd) { pendingUpd = 
 
 /* 截图演示用：只改界面，不调用任何 Go 方法 */
 window.__demo = (kind) => {
-  const base = { version: "1.0.4", path: "/Users/you/Library/Application Support/Path of Exile 2", valid: true, hasOfficial: true, hasV1: false, running: false, busy: false, toolsOK: true };
+  const base = { version: "1.0.5", path: "/Users/you/Library/Application Support/Path of Exile 2", valid: true, hasOfficial: true, hasV1: false, running: false, busy: false, toolsOK: true };
   $("help").classList.toggle("on", kind === "help");
   $("upd").classList.remove("on"); $("gupd").classList.remove("on");
   if (kind !== "gupdate") paintGame({ local: "1.0.0.3.3", server: "1.0.0.3.3", newer: false });
