@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"embed"
 	"encoding/json"
@@ -9,9 +10,11 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -25,10 +28,17 @@ var webFS embed.FS
 
 const appExe = "Path of Exile 2.app/Contents/MacOS/Path of Exile 2"
 
+// version 由 build.sh 从 Info.plist 注入（-X main.version=…）。
+var version = "dev"
+
+const repo = "amesterdamcat/POE2-macOS-Chinese-helper"
+
 type Info struct {
 	Path        string `json:"path"`
 	Valid       bool   `json:"valid"`
-	State       string `json:"state"` // ZH / EN / ?
+	State       string `json:"state"`    // ZH / EN / ?
+	StateErr    string `json:"stateErr"` // State 为 ? 时的具体原因
+	Version     string `json:"version"`
 	HasOfficial bool   `json:"hasOfficial"`
 	HasV1       bool   `json:"hasV1"`
 	Running     bool   `json:"running"`
@@ -45,11 +55,12 @@ type Progress struct {
 }
 
 type Svc struct {
-	mu    sync.Mutex
-	path  string
-	state string
-	prog  Progress
-	lockf *os.File // 游戏目录下的任务锁，子进程继承，助手被关掉也不会并发
+	mu       sync.Mutex
+	path     string
+	state    string
+	stateErr string
+	prog     Progress
+	lockf    *os.File // 游戏目录下的任务锁，子进程继承，助手被关掉也不会并发
 }
 
 func home() string { h, _ := os.UserHomeDir(); return h }
@@ -129,16 +140,100 @@ func python() string {
 	return "python3"
 }
 
-func readState(ggpk string) string {
+const msgCLT = "缺少 macOS「命令行开发者工具」（汉化要用其中的 Python 3）。已弹出安装窗口：点「安装」，等几分钟装完后点「重新检查」。没看到窗口的话，在「终端」运行：xcode-select --install"
+
+var cltPrompted bool
+
+// envProblem 检查运行补丁工具需要的 Python 3 是否可用；可用返回 ""。
+// 系统自带的 /usr/bin/python3 只是个壳，没装命令行开发者工具时运行不了。
+func envProblem(prompt bool) string {
+	py := python()
+	if py == "/usr/bin/python3" && exec.Command("/usr/bin/xcode-select", "-p").Run() != nil {
+		if prompt || !cltPrompted {
+			cltPrompted = true
+			exec.Command("/usr/bin/xcode-select", "--install").Start()
+		}
+		return msgCLT
+	}
+	out, err := exec.Command(py, "-I", "-c", "import ctypes, zlib, struct; print('ok')").CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "ok") {
+		if py == "/usr/bin/python3" {
+			return msgCLT
+		}
+		return "Python 3 无法运行：" + lastLine(string(out))
+	}
+	return ""
+}
+
+func lastLine(s string) string {
+	ls := tailLines(s, 1)
+	if len(ls) == 0 {
+		return "（没有输出）"
+	}
+	return ls[0]
+}
+
+// tailLines 返回最后 n 行非空文字。
+func tailLines(s string, n int) []string {
+	var out []string
+	for _, l := range strings.Split(s, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	if len(out) > n {
+		out = out[len(out)-n:]
+	}
+	return out
+}
+
+const msgPerm = "没有权限读取游戏文件。如果游戏装在外置硬盘：系统设置 → 隐私与安全性 → 文件与文件夹 → 允许本软件访问「可移除的宗卷」，然后点「重新检查」。"
+
+// explainPy 把补丁工具的报错翻成用户看得懂的原因。
+func explainPy(stderr string) string {
+	l := lastLine(stderr)
+	switch {
+	case strings.Contains(stderr, "incompatible architecture") || strings.Contains(stderr, "mach-o file, but is an incompatible"):
+		return "压缩库和这台 Mac 的芯片不兼容（目前只支持 Apple 芯片的 Mac）。"
+	case strings.Contains(stderr, "Operation not permitted") || strings.Contains(stderr, "PermissionError"):
+		return msgPerm
+	case strings.Contains(stderr, "xcrun") || strings.Contains(stderr, "developer tools") || strings.Contains(stderr, "CommandLineTools"):
+		return msgCLT
+	case strings.Contains(stderr, "AssertionError") || strings.Contains(stderr, "KeyError") || strings.Contains(stderr, "struct.error") || strings.Contains(stderr, "block "):
+		return "Content.ggpk 的格式认不出来（文件可能损坏、正在更新，或者游戏刚大改版）。可以先用官方启动器修复或更新游戏再试。原始错误：" + l
+	}
+	return "读取 Content.ggpk 失败：" + l
+}
+
+// readState 返回 ZH / EN；读不出来时返回 "?" 和原因。
+func readState(ggpk string) (string, string) {
 	root := toolsRoot()
 	if root == "" {
-		return "?"
+		return "?", "找不到汉化工具（tools/ 和 lib/），请重新下载安装本软件。"
 	}
-	out, err := exec.Command(python(), "-I", filepath.Join(root, "tools/state.py"), ggpk).Output()
+	if f, err := os.Open(ggpk); err != nil {
+		if os.IsPermission(err) {
+			return "?", msgPerm
+		}
+		return "?", "打不开 Content.ggpk：" + err.Error()
+	} else {
+		f.Close()
+	}
+	if e := envProblem(false); e != "" {
+		return "?", e
+	}
+	var se bytes.Buffer
+	c := exec.Command(python(), "-I", filepath.Join(root, "tools/state.py"), ggpk)
+	c.Stderr = &se
+	out, err := c.Output()
 	if err != nil {
-		return "?"
+		return "?", explainPy(se.String())
 	}
-	return strings.TrimSpace(string(out))
+	st := strings.TrimSpace(string(out))
+	if st != "ZH" && st != "EN" {
+		return "?", "读取 Content.ggpk 得到意外结果：" + st
+	}
+	return st, ""
 }
 
 func (s *Svc) Info() Info {
@@ -146,15 +241,15 @@ func (s *Svc) Info() Info {
 	p, busy := s.path, s.prog.Busy
 	s.mu.Unlock()
 	root := toolsRoot()
-	in := Info{Path: p, Valid: validGame(p), Running: gameRunning(), Busy: busy, ToolsOK: root != "", ToolsDir: root, State: "?"}
+	in := Info{Path: p, Valid: validGame(p), Running: gameRunning(), Busy: busy, ToolsOK: root != "", ToolsDir: root, State: "?", Version: version}
 	if in.Valid {
 		in.HasOfficial = fileExists(filepath.Join(p, "Content.ggpk.official"))
 		in.HasV1 = fileExists(filepath.Join(p, "Content.ggpk.zh-v1"))
 		s.mu.Lock()
 		if s.state == "" && !busy {
-			s.state = readState(filepath.Join(p, "Content.ggpk"))
+			s.state, s.stateErr = readState(filepath.Join(p, "Content.ggpk"))
 		}
-		in.State = s.state
+		in.State, in.StateErr = s.state, s.stateErr
 		s.mu.Unlock()
 	}
 	return in
@@ -164,6 +259,7 @@ func (s *Svc) Info() Info {
 func (s *Svc) Refresh() Info {
 	s.mu.Lock()
 	s.state = ""
+	cltPrompted = false // 用户主动点「重新检查」时，如果还缺工具就再弹一次安装窗口
 	s.mu.Unlock()
 	return s.Info()
 }
@@ -245,7 +341,13 @@ func (s *Svc) finish(err error) {
 	s.mu.Lock()
 	ok := err == nil
 	if err != nil {
-		s.prog.Lines = append(s.prog.Lines, "❌ "+err.Error(), "（游戏文件没有被改动）")
+		s.prog.Lines = append(s.prog.Lines, "❌ "+err.Error())
+		var de *detailErr
+		if errors.As(err, &de) && len(de.detail) > 0 {
+			s.prog.Lines = append(s.prog.Lines, "—— 日志末尾 ——")
+			s.prog.Lines = append(s.prog.Lines, de.detail...)
+		}
+		s.prog.Lines = append(s.prog.Lines, "（游戏文件没有被改动）")
 	}
 	s.prog.Busy, s.prog.OK, s.state = false, &ok, ""
 	if s.lockf != nil {
@@ -255,18 +357,37 @@ func (s *Svc) finish(err error) {
 	s.mu.Unlock()
 }
 
+// detailErr 是带附加说明行（例如日志末尾）的错误，界面会把说明行显示在错误下方。
+type detailErr struct {
+	msg    string
+	detail []string
+}
+
+func (e *detailErr) Error() string { return e.msg }
+
 // clone 用 APFS 克隆复制（几乎不占空间），先写临时文件再改名。
 func clone(src, dst string) error {
 	tmp := dst + ".tmp"
 	os.Remove(tmp)
 	if out, err := exec.Command("/bin/cp", "-c", src, tmp).CombinedOutput(); err != nil {
 		os.Remove(tmp)
-		return fmt.Errorf("复制失败：%s", strings.TrimSpace(string(out)))
+		o := strings.TrimSpace(string(out))
+		switch {
+		case strings.Contains(o, "No space left"):
+			return errors.New("磁盘空间不足（至少要留 2 GB），清出空间后再试。")
+		case strings.Contains(o, "not supported") || strings.Contains(o, "clonefile"):
+			return errors.New("游戏所在的磁盘不是 APFS 格式（例如 exFAT 移动硬盘），无法使用克隆。请把游戏装在系统盘。原始错误：" + o)
+		case strings.Contains(o, "Operation not permitted") || strings.Contains(o, "Permission denied"):
+			return errors.New(msgPerm)
+		}
+		return fmt.Errorf("复制失败：%s", o)
 	}
 	return os.Rename(tmp, dst)
 }
 
-func logPath() string { return filepath.Join(home(), "Library/Logs/PoE2-zh-helper/最近一次汉化.log") }
+func logPath() string {
+	return filepath.Join(home(), "Library/Logs/PoE2-zh-helper/最近一次汉化.log")
+}
 
 func (s *Svc) Localize() error {
 	g, err := s.begin("汉化")
@@ -283,8 +404,13 @@ func (s *Svc) localize(g string) error {
 		return errors.New("找不到汉化工具（tools/ 和 lib/）")
 	}
 	ggpk, off, pt := filepath.Join(g, "Content.ggpk"), filepath.Join(g, "Content.ggpk.official"), filepath.Join(g, "Content.ggpk.patchtest")
+	s.say("检查运行环境……")
+	if e := envProblem(true); e != "" {
+		return errors.New(e)
+	}
 	s.say("检查当前状态……")
-	switch st := readState(ggpk); st {
+	st, why := readState(ggpk)
+	switch st {
 	case "EN":
 		s.say("当前是英文原版，先保存英文原版副本（APFS 克隆）……")
 		if err := clone(ggpk, off); err != nil {
@@ -296,7 +422,7 @@ func (s *Svc) localize(g string) error {
 		}
 		s.say("当前已是繁中，将基于英文原版副本重新生成。")
 	default:
-		return errors.New("读取 Content.ggpk 失败")
+		return errors.New(why)
 	}
 	s.say("生成测试副本并打补丁……（约 1 分钟）")
 	os.Remove(pt)
@@ -317,18 +443,23 @@ func (s *Svc) localize(g string) error {
 		s.mu.Unlock()
 		return c.Run()
 	}
-	if err := run("patch_tw.py", pt); err != nil {
+	fail := func(msg string) error {
 		os.Remove(pt)
-		return errors.New("打补丁失败（可能游戏大改版，需要更新汉化工具）。日志：" + logPath())
+		b, _ := os.ReadFile(logPath())
+		if e := explainPy(string(b)); e == msgCLT || e == msgPerm || strings.HasPrefix(e, "压缩库") {
+			msg = e
+		}
+		return &detailErr{msg + "。完整日志：" + logPath() + "（反馈问题时请附上）", tailLines(string(b), 6)}
+	}
+	if err := run("patch_tw.py", pt); err != nil {
+		return fail("打补丁失败（游戏可能大改版了，需要等汉化工具更新）")
 	}
 	s.say("核对补丁……")
 	if err := run("verify_tw.py", pt, off); err != nil {
-		os.Remove(pt)
-		return errors.New("核对没通过，已放弃本次补丁。日志：" + logPath())
+		return fail("核对没通过，已放弃本次补丁")
 	}
 	if b, _ := os.ReadFile(logPath()); !strings.Contains(string(b), "OVERALL: PASS") {
-		os.Remove(pt)
-		return errors.New("核对没通过，已放弃本次补丁。日志：" + logPath())
+		return fail("核对没通过，已放弃本次补丁")
 	}
 	if err := os.Rename(pt, ggpk); err != nil {
 		return err
@@ -413,6 +544,94 @@ func (s *Svc) Launch() (string, error) {
 	return msg, nil
 }
 
+// Update 是 GitHub 最新 Release 的信息。
+type Update struct {
+	Current string `json:"current"`
+	Latest  string `json:"latest"`
+	Newer   bool   `json:"newer"`
+	Title   string `json:"title"`
+	Notes   string `json:"notes"`
+	Date    string `json:"date"`
+	URL     string `json:"url"` // Release 页面
+	DMG     string `json:"dmg"` // DMG 直链
+}
+
+// verParts 把 "v1.2.3" 解析成 [1 2 3]。
+func verParts(v string) []int {
+	var out []int
+	for _, p := range strings.Split(strings.TrimPrefix(strings.TrimSpace(v), "v"), ".") {
+		n, _ := strconv.Atoi(strings.TrimFunc(p, func(r rune) bool { return r < '0' || r > '9' }))
+		out = append(out, n)
+	}
+	return out
+}
+
+func newerThan(a, b string) bool {
+	x, y := verParts(a), verParts(b)
+	for i := 0; i < len(x) || i < len(y); i++ {
+		var m, n int
+		if i < len(x) {
+			m = x[i]
+		}
+		if i < len(y) {
+			n = y[i]
+		}
+		if m != n {
+			return m > n
+		}
+	}
+	return false
+}
+
+// CheckUpdate 读取 GitHub 上最新的 Release，和当前版本比较。只发一个匿名请求，不上传任何信息。
+func (s *Svc) CheckUpdate() (Update, error) {
+	u := Update{Current: version}
+	req, _ := http.NewRequest("GET", "https://api.github.com/repos/"+repo+"/releases/latest", nil)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "poe2zh-helper")
+	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	if err != nil {
+		return u, errors.New("连不上 GitHub，请检查网络后再试")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return u, fmt.Errorf("GitHub 返回 %d，请稍后再试", resp.StatusCode)
+	}
+	var r struct {
+		TagName     string `json:"tag_name"`
+		Name        string `json:"name"`
+		Body        string `json:"body"`
+		HTMLURL     string `json:"html_url"`
+		PublishedAt string `json:"published_at"`
+		Assets      []struct {
+			Name string `json:"name"`
+			URL  string `json:"browser_download_url"`
+		} `json:"assets"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
+		return u, errors.New("读不懂 GitHub 返回的内容")
+	}
+	u.Latest, u.Title, u.Notes, u.URL = strings.TrimPrefix(r.TagName, "v"), r.Name, r.Body, r.HTMLURL
+	if len(r.PublishedAt) >= 10 {
+		u.Date = r.PublishedAt[:10]
+	}
+	for _, a := range r.Assets {
+		if strings.HasSuffix(strings.ToLower(a.Name), ".dmg") {
+			u.DMG = a.URL
+		}
+	}
+	u.Newer = version != "dev" && newerThan(u.Latest, version)
+	return u, nil
+}
+
+// OpenURL 用默认浏览器打开本项目在 GitHub 上的链接（只允许本仓库）。
+func (s *Svc) OpenURL(u string) error {
+	if !strings.HasPrefix(u, "https://github.com/"+repo+"/") {
+		return errors.New("不允许打开这个链接")
+	}
+	return exec.Command("/usr/bin/open", u).Start()
+}
+
 func main() {
 	s := &Svc{path: detect()}
 	mygo.Bind(s)
@@ -430,7 +649,7 @@ func main() {
 				}
 				shot("real")
 				win.Page().Eval("window.__noPoll = true; if (window.__still) document.head.insertAdjacentHTML('beforeend', '<style>*{animation:none!important;transition:none!important}</style>')")
-				for _, k := range []string{"en", "busy", "done", "missing", "running", "help"} {
+				for _, k := range []string{"en", "busy", "done", "missing", "running", "help", "fail", "update"} {
 					win.Page().Eval("window.__demo('" + k + "')")
 					time.Sleep(2500 * time.Millisecond)
 					win.CapturePage()

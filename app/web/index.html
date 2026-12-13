@@ -98,16 +98,24 @@
   #tools svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
   /* ── 说明弹窗 ── */
-  #help { position:fixed; inset:0; z-index: 20; background: rgba(0,0,0,.7); display:none; align-items:center; justify-content:center; padding: 20px; }
-  #help.on { display:flex; }
-  #help .panel { margin: 0; max-height: 100%; display:flex; flex-direction:column; }
-  #help .txt { overflow:auto; padding: 12px 24px 6px; text-align:left; font-size: 13px; line-height: 1.7; color: var(--text); user-select:text; }
-  #help h3 { margin: 10px 0 2px; font: 15px "PoeTitle", var(--zh); color: var(--gold); letter-spacing: 2px; text-align:center; }
-  #help p, #help li { margin: 4px 0; } #help ul { margin: 4px 0; padding-left: 20px; }
+  #help, #upd { position:fixed; inset:0; z-index: 20; background: rgba(0,0,0,.7); display:none; align-items:center; justify-content:center; padding: 20px; }
+  #help.on, #upd.on { display:flex; }
+  #help .panel, #upd .panel { margin: 0; max-height: 100%; display:flex; flex-direction:column; }
+  #help .txt, #upd .txt { overflow:auto; padding: 12px 24px 6px; text-align:left; font-size: 13px; line-height: 1.7; color: var(--text); user-select:text; }
+  #help h3, #upd h3 { margin: 10px 0 2px; font: 15px "PoeTitle", var(--zh); color: var(--gold); letter-spacing: 2px; text-align:center; }
+  #help p, #help li, #upd p, #upd li { margin: 4px 0; } #help ul, #upd ul { margin: 4px 0; padding-left: 20px; }
   #help .warn { color: #e8a080; }
-  #help code { font: 12px ui-monospace, Menlo, monospace; color: #fff; }
-  #help .row { padding: 8px 0 14px; margin: 0; }
-  #log { font: 12px ui-monospace, Menlo, monospace; white-space: pre-wrap; text-align:center; min-height: 40px; max-height: 96px; overflow:auto; color: var(--dim); }
+  #help code, #upd code { font: 12px ui-monospace, Menlo, monospace; color: #fff; }
+  #help .row, #upd .row { padding: 8px 0 14px; margin: 0; gap: 8px; }
+  #upd { z-index: 21; }
+  #upd .panel { width: 100%; max-width: 500px; }
+  #upd .ver { text-align:center; color: var(--dim); font-size: 12px; margin: 2px 0 6px; }
+  #upd .ver b { color: var(--foil); font-weight: normal; }
+  #upd b { color: #fff; font-weight: normal; }
+  #bUpd { position: relative; }
+  #bUpd.has::after { content:""; position:absolute; top: 1px; right: 1px; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); box-shadow: 0 0 6px var(--bad); }
+  .tagline .v { color: var(--dim); }
+  #log { font: 12px ui-monospace, Menlo, monospace; white-space: pre-wrap; text-align:center; min-height: 40px; max-height: 130px; overflow:auto; color: var(--dim); }
   #log .ok { color: var(--ok); } #log .bad { color: var(--bad); }
   .spin { display:inline-block; width:12px; height:12px; border:2px solid var(--gem); border-right-color: transparent; border-radius:50%; animation: r .8s linear infinite; margin-right:8px; }
   @keyframes r { to { transform: rotate(360deg); } }
@@ -137,11 +145,12 @@
 <div id="tools">
   <button id="bMusic" title="背景音樂"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button>
   <button id="bSfx" title="按鍵音效"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
+  <button id="bUpd" title="檢查更新"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
   <button id="bHelp" title="說明">?</button>
 </div>
 <div id="app">
   <img class="logo" src="img/logo.png" alt="">
-  <div class="tagline"><b>繁中助手</b> · MAC · 1:1 PC 繁體</div>
+  <div class="tagline"><b>繁中助手</b> · MAC · 1:1 PC 繁體<span class="v" id="ver"></span></div>
 
   <div class="panel">
     <div class="hdr unique" id="stateHdr"><i class="l"></i><span>流亡黯道2 · 繁中助手</span><i class="r"></i></div>
@@ -201,7 +210,7 @@
         <li>「一鍵漢化」會先把英文原版 <code>ggpk</code> 以 APFS 克隆另存為 <code>Content.ggpk.official</code>（幾乎不佔空間），再在一份測試副本上把文字表換成繁中、修正字型與標點，核對全部通過後才替換正式檔案；任何一步失敗都不會動到原檔。</li>
         <li>官方啟動器在更新時會把 <code>ggpk</code> 還原成英文，所以繁中狀態下請用本軟體「進入遊戲」（會略過啟動器的更新檢查）。</li>
         <li>「還原英文」直接用 <code>.official</code> 副本覆蓋回去。遊戲更新後：先還原英文 → 用官方啟動器更新 → 再點一次「一鍵漢化」。</li>
-        <li>本軟體不聯網、不收集任何資料，不修改遊戲程式本身，只改動本機的資源包。</li>
+        <li>本軟體只在啟動時（或點右上角 ⟳）向 GitHub 查詢有沒有新版本，不上傳、不收集任何資料；不修改遊戲程式本身，只改動本機的資源包。</li>
       </ul>
       <h3>免責聲明</h3>
       <p class="warn">本軟體為玩家個人製作的非官方工具，與 Grinding Gear Games（GGG）及其代理商無任何關聯，也未經其認可。</p>
@@ -213,6 +222,17 @@
       </ul>
     </div>
     <div class="row"><button class="btn sm orange" id="helpClose"><i class="l"></i><span>我知道了</span><i class="r"></i></button></div>
+  </div>
+</div>
+<div id="upd">
+  <div class="panel">
+    <div class="hdr unique" id="updHdr"><i class="l"></i><span id="updTitle">發現新版本</span><i class="r"></i></div>
+    <div class="txt"><div class="ver" id="updVer"></div><div id="updNotes"></div></div>
+    <div class="row">
+      <button class="btn sm orange" id="updGo"><i class="l"></i><span>下載更新</span><i class="r"></i></button>
+      <button class="btn sm generic" id="updSkip"><i class="l"></i><span>略過此版本</span><i class="r"></i></button>
+      <button class="btn sm generic" id="updClose"><i class="l"></i><span>稍後</span><i class="r"></i></button>
+    </div>
   </div>
 </div>
 <div class="tip" id="tip"></div>
@@ -330,7 +350,12 @@ function render(i) {
   $("launchText").textContent = i.state === "ZH" ? "進入遊戲" : "進入遊戲 · EN";
   $("open").disabled = !i.valid;
   if (!i.toolsOK) setLog(["❌ 找不到漢化工具（tools/ 與 lib/），請重新安裝本軟體。"]);
+  if (i.version) $("ver").textContent = " · v" + i.version;
+  // 读不出语言状态时，把具体原因显示在日志里（只在原因变化时更新，不覆盖任务日志）
+  const why = i.valid && i.state === "?" && !i.busy ? (i.stateErr || "") : "";
+  if (why !== lastWhy) { lastWhy = why; if (why && !polling) setLog(["❌ " + why]); }
 }
+let lastWhy = "";
 function busyUI(on, title) {
   $("bar").className = on ? "bar on" : "bar";
   $("task").innerHTML = on ? '<span class="spin"></span>' + title : title;
@@ -364,19 +389,77 @@ $("open").onclick = () => mygo.call("Svc.OpenFolder");
 $("choose").onclick = async () => { try { render(await mygo.call("Svc.ChoosePath")); } catch (e) { setLog(["❌ " + e.message]); } };
 $("launch").onclick = async () => { try { setLog([await mygo.call("Svc.Launch")]); muteForGame(); drop(innerWidth / 2, innerHeight / 2 - 40, "portal", "傳送門已開啟"); setTimeout(() => refresh(false), 3000); } catch (e) { setLog(["❌ " + e.message]); } };
 
+/* 检查更新：每次启动读取 GitHub 最新 Release，有新版本就弹窗显示更新内容 */
+function mdInline(parent, text) {
+  for (const t of text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/)) {
+    if (!t) continue;
+    let el;
+    if (t.startsWith("**") && t.endsWith("**")) { el = document.createElement("b"); el.textContent = t.slice(2, -2); }
+    else if (t.startsWith("`") && t.endsWith("`")) { el = document.createElement("code"); el.textContent = t.slice(1, -1); }
+    else if (/^\[[^\]]+\]\([^)]+\)$/.test(t)) { el = document.createTextNode(t.slice(1, t.indexOf("]"))); }
+    else el = document.createTextNode(t);
+    parent.appendChild(el);
+  }
+}
+function md(el, src) {  // 极简 Markdown：标题、列表、段落、粗体、代码；全部用 textContent，不插入 HTML
+  el.innerHTML = ""; let ul = null;
+  for (let line of String(src || "").replace(/\r/g, "").split("\n")) {
+    line = line.trimEnd();
+    const h = line.match(/^#{1,6}\s+(.*)/), li = line.match(/^\s*[-*]\s+(.*)/);
+    if (h) { ul = null; const e = document.createElement("h3"); mdInline(e, h[1]); el.appendChild(e); }
+    else if (li) { if (!ul) { ul = document.createElement("ul"); el.appendChild(ul); } const e = document.createElement("li"); mdInline(e, li[1]); ul.appendChild(e); }
+    else if (!line.trim()) ul = null;
+    else { ul = null; const e = document.createElement("p"); mdInline(e, line); el.appendChild(e); }
+  }
+}
+let upd = null, pendingUpd = false;
+function showUpd(u, err) {
+  upd = u;
+  const newer = u && u.newer;
+  $("updTitle").textContent = err ? "檢查更新失敗" : newer ? `發現新版本 v${u.latest}` : "已是最新版本";
+  setHdr($("updHdr"), newer ? "unique" : err ? "magic" : "currency");
+  $("updVer").innerHTML = "";
+  if (u && u.current) $("updVer").textContent = newer ? `目前 v${u.current}  →  最新 ` : `目前 v${u.current}`;
+  if (newer) { const b = document.createElement("b"); b.textContent = `v${u.latest}` + (u.date ? `（${u.date}）` : ""); $("updVer").appendChild(b); }
+  if (err) md($("updNotes"), err);
+  else if (newer) md($("updNotes"), u.notes || "（這個版本沒有寫更新內容）");
+  else md($("updNotes"), "你用的已經是 GitHub 上最新的版本。" + (u.notes ? "\n\n**本版更新內容**\n\n" + u.notes : ""));
+  $("updGo").style.display = newer ? "" : "none";
+  $("updSkip").style.display = newer ? "" : "none";
+  $("updClose").querySelector("span").textContent = newer ? "稍後" : "確定";
+  $("bUpd").classList.toggle("has", !!newer);
+  if ($("help").classList.contains("on")) pendingUpd = true; else $("upd").classList.add("on");
+}
+async function checkUpdate(manual) {
+  if (DEMO) return;
+  let u;
+  try { u = await mygo.call("Svc.CheckUpdate"); } catch (e) { if (manual) showUpd(null, e.message); return; }
+  if (!manual && (!u.newer || localStorage.getItem("skipVer") === u.latest)) { $("bUpd").classList.toggle("has", !!u.newer); return; }
+  showUpd(u);
+}
+$("bUpd").onclick = () => checkUpdate(true);
+$("updGo").onclick = () => { if (upd) mygo.call("Svc.OpenURL", upd.dmg || upd.url).catch((e) => setLog(["❌ " + e.message])); $("upd").classList.remove("on"); };
+$("updSkip").onclick = () => { try { localStorage.setItem("skipVer", upd.latest); } catch {} $("upd").classList.remove("on"); };
+$("updClose").onclick = () => $("upd").classList.remove("on");
+$("upd").onclick = (e) => { if (e.target.id === "upd") $("upd").classList.remove("on"); };
+$("helpClose").addEventListener("click", () => { if (pendingUpd) { pendingUpd = false; $("upd").classList.add("on"); } });
+
 /* 截图演示用：只改界面，不调用任何 Go 方法 */
 window.__demo = (kind) => {
-  const base = { path: "/Users/you/Library/Application Support/Path of Exile 2", valid: true, hasOfficial: true, hasV1: false, running: false, busy: false, toolsOK: true };
+  const base = { version: "1.0.2", path: "/Users/you/Library/Application Support/Path of Exile 2", valid: true, hasOfficial: true, hasV1: false, running: false, busy: false, toolsOK: true };
   $("help").classList.toggle("on", kind === "help");
+  $("upd").classList.remove("on");
   if (kind === "en" || kind === "help") { render({ ...base, state: "EN" }); busyUI(false, "日誌"); setLog(["就緒。"]); }
   if (kind === "busy") { render({ ...base, state: "EN", busy: true }); busyUI(true, "漢化 · 進行中…"); setLog(["檢查當前狀態……", "當前是英文原版，先保存英文原版副本（APFS 克隆）……", "生成測試副本並打補丁……（約 1 分鐘）"]); }
   if (kind === "done") { render({ ...base, state: "ZH" }); busyUI(false, "漢化 · 完成"); setLog(["檢查當前狀態……", "生成測試副本並打補丁……（約 1 分鐘）", "核對補丁……", "✅ 已切換為繁體中文。請用本軟體的「進入遊戲」啟動。"]); celebrate(); }
   if (kind === "missing") { render({ ...base, valid: false, path: "", state: "?" }); busyUI(false, "日誌"); setLog(["就緒。"]); }
+  if (kind === "fail") { render({ ...base, state: "EN" }); busyUI(false, "漢化 · 失敗"); setLog(["檢查運行環境……", "檢查當前狀態……", "❌ 缺少 macOS「命令行开发者工具」（汉化要用其中的 Python 3）。已弹出安装窗口：点「安装」，等几分钟装完后点「重新检查」。", "（游戏文件没有被改动）"]); }
+  if (kind === "update") { render({ ...base, state: "ZH" }); showUpd({ current: "1.0.1", latest: "1.0.2", newer: true, date: "2026-12-13", notes: "## v1.0.2\n\n### 新增\n- **自動檢查更新**：每次啟動時查詢 GitHub，有新版本會彈窗顯示更新內容。\n\n### 改進\n- 漢化失敗時顯示具體原因和日誌末尾。" }); }
   if (kind === "running") { render({ ...base, state: "ZH", running: true }); busyUI(false, "日誌"); setLog(["已啟動繁中版：等啟動器顯示 Connecting… 時，直接點右下角 Launch 進入遊戲（不會還原漢化）"]); }
 };
 
 refresh(false);
-if (!DEMO) { mygo.call("Svc.GetProgress").then((p) => { if (p.busy) poll(); }); setInterval(() => { if (!polling && !window.__noPoll) refresh(false); }, 2000);
+if (!DEMO) { setTimeout(() => checkUpdate(false), 1500); mygo.call("Svc.GetProgress").then((p) => { if (p.busy) poll(); }); setInterval(() => { if (!polling && !window.__noPoll) refresh(false); }, 2000);
   const wake = () => { if (!polling && !window.__noPoll) refresh(false); };
   addEventListener("focus", wake); document.addEventListener("visibilitychange", wake); }
 </script>
