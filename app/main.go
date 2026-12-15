@@ -48,6 +48,9 @@ type Info struct {
 	Busy        bool   `json:"busy"`
 	ToolsOK     bool   `json:"toolsOK"`
 	ToolsDir    string `json:"toolsDir"`
+	AutoDND     bool   `json:"autoDND"` // 进入游戏后自动开启勿扰模式
+	DNDPerm     bool   `json:"dndPerm"` // 已获得「辅助功能」权限
+	DNDMsg      string `json:"dndMsg"`  // 自动勿扰最近一次的结果
 }
 
 type Progress struct {
@@ -55,6 +58,7 @@ type Progress struct {
 	Task  string   `json:"task"`
 	Lines []string `json:"lines"`
 	OK    *bool    `json:"ok"`
+	Pct   float64  `json:"pct"` // 0–100；0 表示没有具体进度（只显示动画）
 }
 
 type Svc struct {
@@ -66,6 +70,9 @@ type Svc struct {
 	lockf    *os.File // 游戏目录下的任务锁，子进程继承，助手被关掉也不会并发
 	srvVer   string   // 补丁服务器上的最新游戏版本（缓存）
 	srvAt    time.Time
+	autoDND  bool
+	dndMsg   string
+	win      *mygo.Window
 }
 
 func home() string { h, _ := os.UserHomeDir(); return h }
@@ -99,9 +106,28 @@ func validGame(dir string) bool {
 	return fileExists(filepath.Join(dir, "Content.ggpk")) && fileExists(filepath.Join(dir, appExe))
 }
 
+// Cfg 是助手自己的设置（游戏目录、自动勿扰开关）。
+type Cfg struct {
+	Path    string
+	AutoDND bool `json:",omitempty"`
+}
+
+func loadCfg() Cfg {
+	var c Cfg
+	if b, err := os.ReadFile(cfgFile()); err == nil {
+		json.Unmarshal(b, &c)
+	}
+	return c
+}
+
+func writeCfg(c Cfg) {
+	os.MkdirAll(filepath.Dir(cfgFile()), 0o755)
+	b, _ := json.Marshal(c)
+	os.WriteFile(cfgFile(), b, 0o644)
+}
+
 func detect() string {
-	var c struct{ Path string }
-	if b, err := os.ReadFile(cfgFile()); err == nil && json.Unmarshal(b, &c) == nil && validGame(c.Path) {
+	if c := loadCfg(); validGame(c.Path) {
 		return c.Path
 	}
 	for _, d := range []string{
@@ -116,9 +142,9 @@ func detect() string {
 }
 
 func saveCfg(p string) {
-	os.MkdirAll(filepath.Dir(cfgFile()), 0o755)
-	b, _ := json.Marshal(map[string]string{"Path": p})
-	os.WriteFile(cfgFile(), b, 0o644)
+	c := loadCfg()
+	c.Path = p
+	writeCfg(c)
 }
 
 // gameRunning 按进程的可执行文件名判断游戏或官方启动器是否在运行。
@@ -243,10 +269,11 @@ func readState(ggpk string) (string, string) {
 
 func (s *Svc) Info() Info {
 	s.mu.Lock()
-	p, busy := s.path, s.prog.Busy
+	p, busy, ad, dm := s.path, s.prog.Busy, s.autoDND, s.dndMsg
 	s.mu.Unlock()
 	root := toolsRoot()
-	in := Info{Path: p, Valid: validGame(p), Running: gameRunning(), Busy: busy, ToolsOK: root != "", ToolsDir: root, State: "?", Version: version}
+	in := Info{Path: p, Valid: validGame(p), Running: gameRunning(), Busy: busy, ToolsOK: root != "", ToolsDir: root, State: "?", Version: version,
+		AutoDND: ad, DNDPerm: dndPerm(), DNDMsg: dm}
 	if in.Valid {
 		in.HasOfficial = fileExists(filepath.Join(p, "Content.ggpk.official"))
 		in.HasV1 = fileExists(filepath.Join(p, "Content.ggpk.zh-v1"))
@@ -258,6 +285,40 @@ func (s *Svc) Info() Info {
 		s.mu.Unlock()
 	}
 	return in
+}
+
+// SetAutoDND 打开/关闭「进入游戏后自动开启勿扰模式」。打开时如果还没有辅助功能权限，弹出系统授权提示。
+func (s *Svc) SetAutoDND(on bool) Info {
+	s.mu.Lock()
+	s.autoDND = on
+	if !on {
+		s.dndMsg = ""
+	}
+	s.mu.Unlock()
+	c := loadCfg()
+	c.AutoDND = on
+	writeCfg(c)
+	if on && !dndPerm() {
+		dndRequest()
+	}
+	return s.Info()
+}
+
+// FitHeight 把窗口内容区调成页面内容的高度（页面算好、已按屏幕可用高度封顶）。
+func (s *Svc) FitHeight(h int) {
+	s.mu.Lock()
+	w := s.win
+	s.mu.Unlock()
+	if w == nil || h < 300 {
+		return
+	}
+	cw, _ := w.ContentSize()
+	w.SetContentSize(cw, h)
+}
+
+// OpenAXSettings 打开「系统设置 → 隐私与安全性 → 辅助功能」。
+func (s *Svc) OpenAXSettings() error {
+	return exec.Command("/usr/bin/open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility").Start()
 }
 
 // Refresh 重新读取汉化状态。
@@ -415,6 +476,7 @@ func (s *Svc) localize(g string) error {
 	}
 	ggpk, off, pt := filepath.Join(g, "Content.ggpk"), filepath.Join(g, "Content.ggpk.official"), filepath.Join(g, "Content.ggpk.patchtest")
 	s.say("检查运行环境……")
+	s.setPct(1)
 	if e := envProblem(true); e != "" {
 		return errors.New(e)
 	}
@@ -422,6 +484,7 @@ func (s *Svc) localize(g string) error {
 	st, why := readState(ggpk)
 	s.say("检查游戏版本……")
 	gv := s.gameVer(g, true)
+	s.setPct(3)
 	switch st {
 	case "EN":
 		if gv.Newer {
@@ -450,7 +513,8 @@ func (s *Svc) localize(g string) error {
 	default:
 		return errors.New(why)
 	}
-	s.say("生成测试副本并打补丁……（约 1 分钟）")
+	s.say("生成测试副本并打补丁……（约 1 分半钟）")
+	s.setPct(5)
 	os.Remove(pt)
 	if err := clone(off, pt); err != nil {
 		return err
@@ -461,9 +525,12 @@ func (s *Svc) localize(g string) error {
 		return err
 	}
 	defer lf.Close()
-	run := func(script string, args ...string) error {
-		c := exec.Command(python(), append([]string{"-I", filepath.Join(root, "tools", script)}, args...)...)
-		c.Stdout, c.Stderr = lf, lf
+	run := func(script string, from, to float64, expect time.Duration, marks []mark, args ...string) error {
+		line, stop := s.stage(from, to, expect, marks)
+		defer stop()
+		c := exec.Command(python(), append([]string{"-I", "-u", filepath.Join(root, "tools", script)}, args...)...)
+		w := &lineWriter{w: lf, on: line}
+		c.Stdout, c.Stderr = w, w
 		s.mu.Lock()
 		c.ExtraFiles = []*os.File{s.lockf}
 		s.mu.Unlock()
@@ -477,11 +544,11 @@ func (s *Svc) localize(g string) error {
 		}
 		return &detailErr{msg + "。完整日志：" + logPath() + "（反馈问题时请附上）", tailLines(string(b), 6)}
 	}
-	if err := run("patch_tw.py", pt); err != nil {
+	if err := run("patch_tw.py", 6, 45, 37*time.Second, patchMarks, pt); err != nil {
 		return fail("打补丁失败（游戏可能大改版了，需要等汉化工具更新）")
 	}
 	s.say("核对补丁……")
-	if err := run("verify_tw.py", pt, off); err != nil {
+	if err := run("verify_tw.py", 45, 98, 48*time.Second, verifyMarks, pt, off); err != nil {
 		return fail("核对没通过，已放弃本次补丁")
 	}
 	if b, _ := os.ReadFile(logPath()); !strings.Contains(string(b), "OVERALL: PASS") {
@@ -490,6 +557,7 @@ func (s *Svc) localize(g string) error {
 	if err := os.Rename(pt, ggpk); err != nil {
 		return err
 	}
+	s.setPct(100)
 	s.say("✅ 已切换为繁体中文。请用本软件的「启动游戏」启动，不要用官方启动器。")
 	return nil
 }
@@ -821,12 +889,18 @@ func (s *Svc) OpenURL(u string) error {
 }
 
 func main() {
-	s := &Svc{path: detect()}
+	s := &Svc{path: detect(), autoDND: loadCfg().AutoDND}
+	if os.Getenv("POE2ZH_SNAPSHOT") == "" {
+		go s.dndLoop()
+	}
 	mygo.Bind(s)
 	web, _ := fs.Sub(webFS, "web")
 	mygo.SetFrontend(web)
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{Title: "流亡黯道2 繁中助手", URL: "/", Width: 580, Height: 940})
+		s.mu.Lock()
+		s.win = win
+		s.mu.Unlock()
 		if out := os.Getenv("POE2ZH_SNAPSHOT"); out != "" { // 自检：逐个界面状态截图后退出（只改界面，不调用任何操作）
 			go func() {
 				time.Sleep(8 * time.Second)

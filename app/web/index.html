@@ -28,7 +28,8 @@
     background: radial-gradient(ellipse 75% 65% at 50% 42%, rgba(0,0,0,.15), rgba(0,0,0,.78) 72%, #000 100%),
                 linear-gradient(rgba(0,0,0,.1), rgba(0,0,0,.55)); }
   #fx { position:fixed; inset:0; width:100%; height:100%; z-index:2; pointer-events:none; }
-  #app { position:relative; z-index:3; height:100%; overflow:auto; padding: 14px 24px 14px; display:flex; flex-direction:column; align-items:center; }
+  #app::-webkit-scrollbar { display:none; }
+  #app { scrollbar-width:none; position:relative; z-index:3; height:100%; overflow:auto; padding: 14px 24px 14px; display:flex; flex-direction:column; align-items:center; }
   #app > * { width:100%; flex:none; }
   #app > .logo { width: 240px; }
 
@@ -112,6 +113,11 @@
   #gupd b { color: #fff; font-weight: normal; } #gupd .ver b { color: var(--bad); }
   #gupd .row { flex-wrap: wrap; }
   .gamever { font-size: 12px; color: var(--dim); margin-top: 4px; min-height: 18px; }
+  .dnd { display:flex; align-items:center; justify-content:center; gap: 8px; margin-top: 10px; font-size: 12.5px; color: var(--text); cursor: pointer; user-select: none; }
+  .dnd input { accent-color: #af6025; width: 15px; height: 15px; margin: 0; cursor: pointer; }
+  .dndmsg { text-align:center; font-size: 12px; color: var(--dim); min-height: 16px; margin-top: 3px; }
+  .dndmsg.warn { color: #e8a080; }
+  .dndmsg a { color: var(--gold); cursor: pointer; text-decoration: underline dotted; }
   .gamever.new { color: var(--bad); cursor: pointer; text-decoration: underline dotted; }
   #upd .ver, #gupd .ver { text-align:center; color: var(--dim); font-size: 12px; margin: 2px 0 6px; }
   #upd .ver b { color: var(--foil); font-weight: normal; }
@@ -126,6 +132,7 @@
   .bar { height: 6px; margin: 4px 0 8px; background: #0b1514; border: 1px solid #1d3b38; overflow:hidden; display:none; }
   .bar.on { display:block; }
   .bar div { height:100%; width:40%; background: linear-gradient(90deg, transparent, #1ba29b, #b8fff6, #1ba29b, transparent); animation: slide 1.4s linear infinite; }
+  .bar.pct div { animation: none; transform: none; width: 0; background: linear-gradient(90deg, #0f5f5a, #1ba29b 70%, #b8fff6); box-shadow: 0 0 6px #1ba29b; transition: width .35s linear; }
   @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 
   /* ── 通货陈列 ── */
@@ -185,6 +192,8 @@
         <button class="btn generic" id="en"><i class="l"></i><span><img src="img/orb/chaos.png" alt="">還原英文</span><i class="r"></i></button>
         <button class="btn red big full" id="launch"><i class="l"></i><span><img src="img/orb/portal.png" alt=""><em id="launchText" style="font-style:normal">進入遊戲</em></span><i class="r"></i></button>
       </div>
+      <label class="dnd" title="Mac 版官方客戶端收到某些世界／交易頻道訊息時會閃退，開啟勿擾模式即可避免"><input type="checkbox" id="autodnd">進入遊戲後自動開啟勿擾模式（/dnd）</label>
+      <div class="dndmsg" id="dndmsg"></div>
       <div class="row" id="v1row" style="display:none"><button class="btn sm green" id="v1" style="width:230px"><i class="l"></i><span>切回上一版繁中（備用）</span><i class="r"></i></button></div>
     </div>
     <div class="sep" id="sep3"></div>
@@ -220,7 +229,8 @@
       <h3>遊戲玩一陣子就閃退？</h3>
       <ul>
         <li>這是 Mac 版官方客戶端的問題，英文原版也會發生，與漢化無關：收到某些世界／交易頻道訊息時，客戶端解析失敗直接閃退（崩潰報告裡是 <code>Network::DeserialisationFailure</code>）。</li>
-        <li>暫時的解決辦法：在聊天框輸入 <code>/dnd</code> 開啟勿擾模式，並到「選項 → 介面 → 聊天」取消勾選「顯示世界頻道」和「顯示交易頻道」。公會頻道和私聊不受影響。</li>
+        <li>暫時的解決辦法：在聊天框輸入 <code>/dnd</code> 開啟勿擾模式。只取消勾選「顯示世界／交易頻道」不夠，訊息照樣會收到；勿擾模式每次重開遊戲都會失效，要重新輸入。</li>
+        <li>可以勾選主畫面的「進入遊戲後自動開啟勿擾模式」，由本軟體在每次登入後替你輸入（預設關閉）。它讀取遊戲日誌判斷時機，用系統「輔助使用」權限模擬按鍵，只在遊戲是最前面的視窗時才輸入，並從日誌確認已開啟；不修改遊戲。允許權限後要重新打開本軟體；本軟體每次更新後，要在「輔助使用」裡刪掉舊項目、重新加入一次。</li>
         <li>實測：關閉前每 20～40 分鐘閃退一次，關閉後連續掛機近 2 小時都沒有閃退。等官方修好後再打開即可。</li>
       </ul>
       <h3>免責聲明</h3>
@@ -378,6 +388,10 @@ function render(i) {
   $("launch").disabled = i.busy || !i.valid || i.running;
   $("launchText").textContent = i.state === "ZH" ? "進入遊戲" : "進入遊戲 · EN";
   $("open").disabled = !i.valid;
+  $("autodnd").checked = !!i.autoDND;
+  const dm = $("dndmsg");
+  if (i.autoDND && !i.dndPerm) { dm.className = "dndmsg warn"; dm.innerHTML = '需要允許「輔助使用」權限（允許後重新打開本軟體）· <a id="axopen">打開系統設定</a>'; $("axopen").onclick = () => mygo.call("Svc.OpenAXSettings"); }
+  else { dm.className = "dndmsg"; dm.textContent = i.autoDND ? (i.dndMsg || "已開啟：每次登入後會自動在聊天框輸入 /dnd") : ""; }
   if (!i.toolsOK) setLog(["❌ 找不到漢化工具（tools/ 與 lib/），請重新安裝本軟體。"]);
   if (i.version) $("ver").textContent = " · v" + i.version;
   // 读不出语言状态时，把具体原因显示在日志里（只在原因变化时更新，不覆盖任务日志）
@@ -385,8 +399,13 @@ function render(i) {
   if (why !== lastWhy) { lastWhy = why; if (why && !polling) setLog(["❌ " + why]); }
 }
 let lastWhy = "";
+function setPct(p) {
+  const b = $("bar"), d = b.firstElementChild;
+  if (p > 0) { b.classList.add("pct"); d.style.width = Math.min(100, p).toFixed(1) + "%"; }
+  else { b.classList.remove("pct"); d.style.width = ""; }
+}
 function busyUI(on, title) {
-  $("bar").className = on ? "bar on" : "bar";
+  $("bar").className = on ? "bar on" : "bar"; if (!on) setPct(0);
   $("task").innerHTML = on ? '<span class="spin"></span>' + title : title;
   if (on) music.volume = 0.12; else music.volume = MUSIC_VOL;
 }
@@ -397,7 +416,7 @@ async function poll() {
   let ok = false, task = "";
   for (;;) {
     const p = await mygo.call("Svc.GetProgress");
-    setLog(p.lines); busyUI(true, p.task + " · 進行中…");
+    setLog(p.lines); busyUI(true, p.task + " · 進行中…" + (p.pct > 0 ? " " + Math.floor(p.pct) + "%" : "")); setPct(p.pct || 0);
     if (!p.busy) { ok = !!p.ok; task = p.task; break; }
     await new Promise((r) => setTimeout(r, 500));
   }
@@ -416,6 +435,12 @@ $("en").onclick = () => act("Svc.Restore", "用英文原版副本覆蓋目前的
 $("v1").onclick = () => act("Svc.RestoreV1", "用上一版繁中覆蓋目前的 Content.ggpk？");
 $("refresh").onclick = async () => { await refresh(true); checkGame(true); };
 $("open").onclick = () => mygo.call("Svc.OpenFolder");
+$("autodnd").onchange = async (e) => {
+  const on = e.target.checked;
+  if (on && !confirm("開啟後，每次登入遊戲、讀完地圖，本軟體會模擬按鍵，在聊天框輸入 /dnd 開啟勿擾模式。\n\n・需要在系統設定允許本軟體「輔助使用」權限\n・只在遊戲是最前面的視窗時才輸入\n・GGG 規定一次按鍵只能對應一個遊戲操作，自動輸入聊天指令有極低但並非為零的帳號風險，請自行判斷\n\n確定開啟？")) { e.target.checked = false; return; }
+  if (DEMO) return;
+  try { render(await mygo.call("Svc.SetAutoDND", on)); } catch (err) { setLog(["❌ " + err.message]); }
+};
 $("choose").onclick = async () => { try { render(await mygo.call("Svc.ChoosePath")); } catch (e) { setLog(["❌ " + e.message]); } };
 async function doLaunch() { try { setLog([await mygo.call("Svc.Launch")]); muteForGame(); drop(innerWidth / 2, innerHeight / 2 - 40, "portal", "傳送門已開啟"); setTimeout(() => refresh(false), 3000); } catch (e) { setLog(["❌ " + e.message]); } }
 $("launch").onclick = async () => {
@@ -507,19 +532,36 @@ $("helpClose").addEventListener("click", () => { if (pendingUpd) { pendingUpd = 
 
 /* 截图演示用：只改界面，不调用任何 Go 方法 */
 window.__demo = (kind) => {
-  const base = { version: "1.0.5", path: "/Users/you/Library/Application Support/Path of Exile 2", valid: true, hasOfficial: true, hasV1: false, running: false, busy: false, toolsOK: true };
+  const base = { version: "1.0.6", path: "/Users/you/Library/Application Support/Path of Exile 2", valid: true, hasOfficial: true, hasV1: false, running: false, busy: false, toolsOK: true };
   $("help").classList.toggle("on", kind === "help");
   $("upd").classList.remove("on"); $("gupd").classList.remove("on");
   if (kind !== "gupdate") paintGame({ local: "1.0.0.3.3", server: "1.0.0.3.3", newer: false });
   if (kind === "gupdate") { render({ ...base, state: "ZH" }); busyUI(false, "日誌"); setLog(["就緒。"]); const g = { local: "1.0.0.3.3", server: "1.0.0.3.4", newer: true }; paintGame(g); showGupd(g, true); }
   if (kind === "en" || kind === "help") { render({ ...base, state: "EN" }); busyUI(false, "日誌"); setLog(["就緒。"]); }
-  if (kind === "busy") { render({ ...base, state: "EN", busy: true }); busyUI(true, "漢化 · 進行中…"); setLog(["檢查當前狀態……", "當前是英文原版，先保存英文原版副本（APFS 克隆）……", "生成測試副本並打補丁……（約 1 分鐘）"]); }
+  if (kind === "busy") { render({ ...base, state: "EN", busy: true }); busyUI(true, "漢化 · 進行中… 37%"); setPct(37); setLog(["檢查當前狀態……", "當前是英文原版，先保存英文原版副本（APFS 克隆）……", "生成測試副本並打補丁……（約 1 分半鐘）"]); }
   if (kind === "done") { render({ ...base, state: "ZH" }); busyUI(false, "漢化 · 完成"); setLog(["檢查當前狀態……", "生成測試副本並打補丁……（約 1 分鐘）", "核對補丁……", "✅ 已切換為繁體中文。請用本軟體的「進入遊戲」啟動。"]); celebrate(); }
   if (kind === "missing") { render({ ...base, valid: false, path: "", state: "?" }); busyUI(false, "日誌"); setLog(["就緒。"]); }
   if (kind === "fail") { render({ ...base, state: "EN" }); busyUI(false, "漢化 · 失敗"); setLog(["檢查運行環境……", "檢查當前狀態……", "❌ 缺少 macOS「命令行开发者工具」（汉化要用其中的 Python 3）。已弹出安装窗口：点「安装」，等几分钟装完后点「重新检查」。", "（游戏文件没有被改动）"]); }
   if (kind === "update") { render({ ...base, state: "ZH" }); showUpd({ current: "1.0.1", latest: "1.0.2", newer: true, date: "2026-12-13", notes: "## v1.0.2\n\n### 新增\n- **自動檢查更新**：每次啟動時查詢 GitHub，有新版本會彈窗顯示更新內容。\n\n### 改進\n- 漢化失敗時顯示具體原因和日誌末尾。" }); }
   if (kind === "running") { render({ ...base, state: "ZH", running: true }); busyUI(false, "日誌"); setLog(["已啟動繁中版：等啟動器顯示 Connecting… 時，直接點右下角 Launch 進入遊戲（不會還原漢化）"]); }
 };
+
+// 窗口高度跟着内容走：启动时按内容高度调整；之后内容变高（日志变长、出现进度条）就跟着变高，不缩回去免得窗口来回跳。
+// 屏幕放不下时把整页等比缩小，不出现滚动条。
+let fitH = 0, fitT = 0;
+function fitWindow() {
+  const app = $("app");
+  app.style.zoom = "";
+  const last = app.lastElementChild;
+  const need = Math.ceil(last.offsetTop + last.offsetHeight + parseFloat(getComputedStyle(app).paddingBottom));
+  const maxH = Math.max(500, (screen.availHeight || 900) - 40);
+  if (need > maxH) app.style.zoom = String(maxH / need);
+  const h = Math.min(need, maxH);
+  if (!DEMO && (fitH === 0 || h > fitH)) { fitH = h; mygo.call("Svc.FitHeight", h); }
+}
+const fitSoon = () => { clearTimeout(fitT); fitT = setTimeout(fitWindow, 120); };
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { fitWindow(); setTimeout(fitWindow, 600); });
+if (window.ResizeObserver) { const ro = new ResizeObserver(fitSoon); for (const c of $("app").children) ro.observe(c); }
 
 const firstLoad = refresh(false);
 if (!DEMO) { setTimeout(() => checkUpdate(false), 1500);
